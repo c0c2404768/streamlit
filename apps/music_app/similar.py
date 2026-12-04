@@ -159,7 +159,7 @@ def show_player(track_id: str):
     if re.fullmatch(r"[A-Za-z0-9]{22}", str(track_id)):
         components.iframe(spotify_embed_url(track_id), height=152)
     else:
-        st.caption("この曲は Spotify のIDがないため試聴できません（追加するときに曲ページのアドレスも入れると試聴できます）。")
+        st.caption("この曲は貼り付けで追加した曲で、Spotify のIDがないため試聴できません。")
 
 
 def spotify_embed_url(track_id: str) -> str:
