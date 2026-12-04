@@ -181,10 +181,19 @@ class DataAndSearchTests(unittest.TestCase):
     def test_distribution_counts_include_maximum_and_use_each_genre_as_denominator(self):
         rows = pd.DataFrame({"track_genre": ["pop", "pop", "rock"], "energy": [0, 1, 1]})
         points, domain = distribution_bins(rows, "energy", None)
-        self.assertEqual(domain, [0, 1])
+        self.assertLess(domain[0], 0)
+        self.assertGreater(domain[1], 1)
         self.assertEqual(points.groupby("genre")["count"].sum().to_dict(), {"pop": 2, "rock": 1})
         self.assertEqual(points.groupby("genre").share.sum().to_dict(), {"pop": 1.0, "rock": 1.0})
         self.assertEqual(points.query("genre == 'rock' and share == 1").shape[0], 1)
+        self.assertEqual(points.query("genre == 'rock' and share == 1").iloc[0]["mid"], 1)
+
+    def test_duration_chart_keeps_a_selected_song_outside_the_genre_range(self):
+        rows = pd.DataFrame({"track_genre": ["pop", "rock"], "duration_min": [2.7, 3.3]})
+        points, domain = distribution_bins(rows, "duration_min", 5.8)
+        self.assertLess(domain[0], 2.7)
+        self.assertGreater(domain[1], 5.8)
+        self.assertEqual(points.loc[points["count"].gt(0), "mid"].tolist(), [2.5, 3.5])
 
     def test_missing_explicit_path_does_not_fall_back(self):
         with patch.dict(os.environ, {"SPOTIFY_DATASET_PATH": str(ROOT / "not_present.csv")}):
@@ -241,7 +250,7 @@ class PageTests(unittest.TestCase):
         app.switch_page("pages/ジャンル比較.py").run()
         self.assertFalse(app.exception)
         self.assertEqual(len(app.selectbox(key="_genre_feature").options), 8)
-        self.assertTrue(any("大きな点がある場所ほど" in x.value for x in app.caption))
+        self.assertFalse(any("大きな点がある場所ほど" in x.value for x in app.caption))
         self.assertTrue(any("Comedy" in x.value for x in app.info))
         app.button(key="_genre_use_selected").click().run()
         self.assertEqual(app.multiselect(key="genre_choices").value, ["pop", "rock"])
@@ -388,7 +397,10 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertFalse(any(x.key == "_genre_use_selected" for x in app.button))
         self.assertTrue(any("ジャンルは未登録" in x.value for x in app.caption))
-        self.assertTrue(any("オレンジの破線" in x.value for x in app.caption))
+        self.assertFalse(any("オレンジの破線" in x.value for x in app.caption))
+        app.selectbox(key="_genre_feature").set_value("energy").run()
+        self.assertFalse(app.exception)
+        self.assertFalse(any("大きな点がある場所ほど" in x.value for x in app.caption))
         app.selectbox(key="_genre_feature").set_value("duration_min").run()
         self.assertFalse(app.exception)
         self.assertTrue(any("この特徴の値が収録されていません" in x.value for x in app.caption))

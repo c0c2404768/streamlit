@@ -1,6 +1,7 @@
 """入江担当：音の特徴からジャンルを見比べ、曲を探す画面。"""
-from itertools import combinations
 from html import escape
+from itertools import combinations
+from math import ceil, floor
 
 import numpy as np
 import pandas as pd
@@ -79,22 +80,29 @@ def distribution_bins(rows: pd.DataFrame, feature: str, song_value: float | None
     """全ジャンルで区切りをそろえ、点の大きさをジャンル内の曲の割合にする。"""
     values = rows[feature]
     if UNITS[feature] == "0〜1":
-        low, high = 0.0, 1.0
+        centers = np.arange(11) / 10
+        edges = np.r_[0.0, (np.arange(10) + 0.5) / 10, 1.0]
+        low, high = -0.05, 1.05
     else:
         low, high = float(values.min()), float(values.max())
         if song_value is not None:
             low, high = min(low, song_value), max(high, song_value)
-        padding = max((high - low) * 0.04, 0.5)
-        low, high = max(0.0, low - padding), high + padding
-    edges = np.linspace(low, high, 13)
+        # 目盛りに点の中心を合わせる。広い範囲では間隔を広げて重なりを抑える。
+        base_step = 10 if feature == "tempo" else 0.5
+        step = max(1, ceil((high - low) / (24 * base_step))) * base_step
+        first = floor(low / step + 0.5)
+        last = floor(high / step + 0.5)
+        centers = np.arange(first, last + 1) * step
+        edges = (np.arange(first, last + 2) - 0.5) * step
+        low, high = float(edges[0]), float(edges[-1])
     points = []
     for genre, group in rows.groupby("track_genre", sort=False):
         counts, _ = np.histogram(group[feature], bins=edges)
         for index, count in enumerate(counts):
-            start, end = edges[index:index + 2]
+            start, end = max(0, edges[index]), edges[index + 1]
             points.append({
                 "genre": genre,
-                "mid": (start + end) / 2,
+                "mid": centers[index],
                 "share": count / len(group),
                 "count": int(count),
                 "interval": f"{format_value(start, feature)} ～ {format_value(end, feature)}",
@@ -144,12 +152,22 @@ def comparison_takeaway(typical: pd.Series, feature: str) -> str | None:
 def render_distribution(rows, colors, feature, song_value):
     points, domain = distribution_bins(rows, feature, song_value)
     tick_format = {"tempo": ".0f", "duration_min": ".1f"}.get(feature, ".0%")
+    axis_unit = {"tempo": "BPM", "duration_min": "分"}.get(feature, "%")
     scale = {"domain": domain, "nice": False}
     x = {
-        "field": "mid", "type": "quantitative", "scale": scale, "title": None,
-        "axis": {"tickCount": 5, "format": tick_format},
+        "field": "mid", "type": "quantitative", "scale": scale,
+        "title": f"{LABELS[feature]}（{axis_unit}）",
+        "axis": {
+            "values": points.mid.unique().tolist(), "format": tick_format,
+            "grid": True, "gridColor": "#7C8793", "gridOpacity": 0.32,
+            "labelPadding": 8, "labelOverlap": "greedy",
+        },
     }
-    y = {"field": "genre", "type": "nominal", "sort": list(colors), "title": None}
+    y = {
+        "field": "genre", "type": "nominal", "sort": list(colors), "title": None,
+        "axis": {"grid": True, "gridColor": "#7C8793", "gridOpacity": 0.24,
+                 "labelPadding": 8, "labelOverlap": False, "ticks": False},
+    }
     layers = [
         {
             "mark": {"type": "point", "filled": True, "opacity": 0.88},
@@ -174,15 +192,25 @@ def render_distribution(rows, colors, feature, song_value):
         },
     ]
     if song_value is not None:
-        layers.insert(0, {
+        orange = "#C76019"
+        layers.append({
             "data": {"values": [{"song": song_value}]},
-            "mark": {"type": "rule", "color": "#F69B55", "strokeDash": [4, 4], "strokeWidth": 2},
+            "mark": {"type": "rule", "color": orange, "strokeDash": [7, 4], "strokeWidth": 3},
             "encoding": {"x": {**x, "field": "song"}},
         })
-    left, right = FEATURE_ENDS[feature]
-    axis_unit = {"tempo": " · BPM", "duration_min": " · 分"}.get(feature, "")
-    st.caption(f"{left} ← {LABELS[feature]} → {right}{axis_unit}")
-    st.vega_lite_chart(points, {"height": max(135, len(colors) * 46), "layer": layers}, width="stretch")
+        align_right = song_value > sum(domain) / 2
+        layers.append({
+            "data": {"values": [{"song": song_value, "label": f"基準曲 {format_value(song_value, feature)}"}]},
+            "mark": {"type": "text", "color": orange, "fontWeight": "bold", "fontSize": 13,
+                     "align": "right" if align_right else "left", "baseline": "bottom",
+                     "dx": -8 if align_right else 8, "dy": -8},
+            "encoding": {"x": {**x, "field": "song"}, "y": {"value": 0},
+                         "text": {"field": "label"}},
+        })
+    chart = {"height": max(200, len(colors) * 56), "layer": layers}
+    if song_value is not None:
+        chart["padding"] = {"top": 24, "right": 5, "bottom": 5, "left": 5}
+    st.vega_lite_chart(points.loc[points["count"].gt(0)], chart, width="stretch")
 
 
 def song_position(values: pd.Series, value: float, feature: str) -> str:
@@ -203,10 +231,17 @@ def render_details(catalog, choices, feature):
     with details:
         rows = catalog.genre_rows[catalog.genre_rows.track_genre.isin(choices)]
         summary = genre_statistics(rows, catalog.features)
+        current = summary.loc[summary.feature.eq(feature)]
+        takeaway = comparison_takeaway(current.set_index("track_genre")["median"].dropna(), feature)
+        if takeaway:
+            st.markdown(takeaway)
+        st.caption("点が大きいほど、その目盛り付近の値を持つ曲の割合が高くなります。")
+        if UNITS[feature] == "0〜1":
+            st.caption("グラフでは0〜1の指標を0〜100%で表示しています。表とCSVでは0〜1の値を使います。")
         st.caption("中央値は曲を値順に並べたときの真ん中の値です。IQRは真ん中50%の幅です。")
         st.caption("画面の説明では、真ん中の値の差が3 BPM以内、曲の長さなら9秒以内、0〜1の指標なら0.03以内を「ほぼ同じ」の目安にしています。")
         show_all = st.toggle("すべての特徴を表示", key="_genre_show_all")
-        visible = summary if show_all else summary.loc[summary.feature.eq(feature)]
+        visible = summary if show_all else current
         table = summary_for_display(visible)
         formats = {
             column: st.column_config.NumberColumn(format="%.2f")
@@ -282,19 +317,11 @@ def render_genre_comparison(catalog: Catalog):
         available = set(rows.track_genre)
         missing = [genre for genre in choices if genre not in available]
         with st.container(border=True):
-            st.subheader(f"{LABELS[feature]}の分布")
-            st.caption("大きな点がある場所ほど、そのジャンルでよく見かける音です。")
-            if song_value is not None:
-                st.caption(f"オレンジの破線は選んだ曲の値（{format_value(song_value, feature)}）です。")
-            elif song:
+            if song and song_value is None:
                 st.caption("選んだ曲には、この特徴の値が収録されていません。")
             render_distribution(rows, colors, feature, song_value)
             if missing:
                 st.caption("この特徴のデータがないジャンル：" + "、".join(missing))
-            typical = rows.groupby("track_genre")[feature].median()
-            takeaway = comparison_takeaway(typical, feature)
-            if takeaway:
-                st.write(takeaway)
 
     picker, action = st.columns([3, 2], vertical_alignment="bottom")
     with picker:
