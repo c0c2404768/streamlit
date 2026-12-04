@@ -140,8 +140,8 @@ class PastePageTests(unittest.TestCase):
         self.assertEqual(len([h for h in app.get("html") if "data:image/svg+xml" in h.proto.body]), 5)
         self.assertIsNotNone(app.text_area(key="_page_paste_text"))
         app.text_area(key="_page_paste_text").set_value(PAGE).run()
-        app.text_input(key="_page_paste_url").set_value(URL).run()
+        self.assertFalse([w for w in app.text_input if w.key == "_page_paste_url"])  # アドレス欄はない
         app.button(key="_page_paste_read").click().run()
         app.button(key="_page_paste_add").click().run()
         self.assertFalse(app.exception)
-        self.assertEqual(app.session_state["selected_track_id"], "0bYg9bo50gSsH3LtXe2SQn")
+        self.assertTrue(app.session_state["selected_track_id"].startswith("tb-"))
