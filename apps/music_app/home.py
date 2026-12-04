@@ -110,5 +110,5 @@ def render_home(catalog: Catalog, show_title: bool = True):
     c2.metric("ジャンルの数", f"{report.get('ジャンル数', 0):,}")
     c3.metric("ジャンル集計用の行数", f"{report.get('ジャンル集計用の行数', len(catalog.genre_rows)):,}")
     st.caption("主な出典：[Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset)"
-               "（Hugging Face、BSDライセンス）。左の「データの設定」から別のCSVも使えます。")
+               "（Hugging Face、BSDライセンス）。左の「調べたい曲がなかった場合は」から、曲の追加や別のCSVの読み込みもできます。")
     st.caption("東京工科大学 社会情報プロジェクト実習II　G1（入江 諒・長島 清華・小林 琉永・及川 拓海）")

@@ -102,14 +102,17 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_summary_text_says_if_the_song_is_popular_among_similar_songs():
+def test_summary_text_compares_with_the_average():
     from music_app.compare import summary_text
-    assert "かなり人気のある曲です（平均より 20 高い）" in summary_text(3, 57, 65, 45)
-    assert "人気度が低いようです（平均より 10 低い）" in summary_text(3, 57, 35, 45)
-    assert "人気のある曲です（平均より 3 高い）" in summary_text(3, 57, 48, 45)
-    assert "やや低いようです（平均より 4 低い）" in summary_text(3, 57, 41, 45)
-    assert "ちょうど平均くらい" in summary_text(3, 57, 45.2, 45)
-    assert summary_text(3, 57, None, 45) == "音がよく似た3曲でも、人気度には最大 57 の差があります。"
+    assert summary_text(3, 65, 45) == ("似た特徴をもつ3曲の平均人気度と比べて、20 の差があります。"
+                                       "あなたが選んだ曲は、似た特徴をもつ曲の中でもかなり人気のある曲です。")
+    assert "の中でも人気のある曲です。" in summary_text(3, 48, 45)
+    assert "人気度がやや低いようです。" in summary_text(3, 41, 45)
+    assert summary_text(3, 30, 45).startswith("似た特徴をもつ3曲の平均人気度と比べて、15 の差があります。")
+    assert "人気度が低いようです。" in summary_text(3, 30, 45)
+    assert "ほぼ同じです" in summary_text(3, 45.2, 45)
+    assert "（" not in summary_text(3, 65, 45)
+    assert summary_text(3, None, 45) == ""
 
 
 def test_tracks_in_region_splits_japan_and_overseas():
