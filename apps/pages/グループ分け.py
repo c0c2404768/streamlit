@@ -69,6 +69,26 @@ def get_similar_tracks(tracks: pd.DataFrame, track_id: str) -> pd.DataFrame:
     )
 
 
+MOOD_MAP_LIMIT_PER_GROUP = 25
+
+
+def select_mood_map_tracks(tracks: pd.DataFrame, rank_by_distance: bool) -> pd.DataFrame:
+    mood_map_groups = []
+    for _, mood_tracks in tracks.groupby("ムード（グループ）", sort=False):
+        if rank_by_distance:
+            mood_map_groups.append(
+                mood_tracks.nsmallest(MOOD_MAP_LIMIT_PER_GROUP, "distance")
+            )
+        else:
+            mood_map_groups.append(
+                mood_tracks.sample(
+                    n=min(len(mood_tracks), MOOD_MAP_LIMIT_PER_GROUP),
+                    random_state=0,
+                )
+            )
+    return pd.concat(mood_map_groups) if mood_map_groups else tracks.copy()
+
+
 df, TRACK_COL, ARTIST_COL = get_clustered_catalog(catalog_for_page().tracks)
 selected_song = selected_track(df)
 
@@ -164,7 +184,9 @@ color_map = {
     "🔥 ロック・エナジー系（激しい・スピード感）": "#EF476F",
 }
 MAP_LIMIT = 5000  # 点が多すぎると表示が重くなるため、地図に出す曲数の上限
-if has_selected_song:
+if selected_mood == "すべて表示":
+    map_df = select_mood_map_tracks(filtered_df, rank_by_distance=has_selected_song)
+elif has_selected_song:
     map_df = search_results
 else:
     map_df = filtered_df.sample(n=MAP_LIMIT, random_state=0) if len(filtered_df) > MAP_LIMIT else filtered_df
@@ -196,10 +218,25 @@ if selected_song is not None:
         hovertemplate="%{text}<br>Valence=%{x}<br>Energy=%{y}<extra></extra>",
     )
 st.plotly_chart(fig, width="stretch")
-if has_selected_song:
-    st.caption(f"選択曲との4つの音響特徴量を標準化し、距離が近い上位{DISPLAY_RESULT_LIMIT}曲をマップにも表示しています。基準曲と同じ曲名・アーティストの曲は除外しています。")
+if selected_mood == "すべて表示" and has_selected_song:
+    st.caption(
+        f"BPM範囲に合う楽曲から、選択曲との4特徴量の標準化距離が近い順に、"
+        f"各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲（合計最大75曲）を表示しています。"
+    )
+elif selected_mood == "すべて表示":
+    st.caption(
+        f"BPM範囲に合う楽曲から、各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲"
+        "（合計最大75曲）を表示しています。"
+    )
+elif has_selected_song:
+    st.caption(
+        f"選択したムードとBPM範囲に合う楽曲から、選択曲との距離が近い順に"
+        f"上位{DISPLAY_RESULT_LIMIT}曲を表示しています。"
+    )
 elif len(filtered_df) > MAP_LIMIT:
     st.caption(f"該当する{len(filtered_df):,}曲のうち、{MAP_LIMIT:,}曲をランダムに選んで表示しています。")
+elif selected_mood != "すべて表示":
+    st.caption("選択したムードとBPM範囲に合う楽曲を表示しています。")
 if selected_song is not None:
     st.caption("★は「曲の検索・選択」で選んだ曲です。")
 

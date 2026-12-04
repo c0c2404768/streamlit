@@ -1,4 +1,5 @@
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import sys
@@ -28,6 +29,10 @@ def pick_track(app, track_id):
     """検索結果の表で行をクリックしたのと同じ状態にする（AppTest では表のクリックを再現できないため）。"""
     app.session_state["selected_track_id"] = track_id
     app.run()
+
+
+def plotly_traces(app):
+    return json.loads(app.get("plotly_chart")[0].proto.spec)["data"]
 
 
 def fixture():
@@ -285,6 +290,15 @@ class PageTests(unittest.TestCase):
                                      for item in app.caption if item.value.startswith("ムード:"))
         self.assertEqual(app.selectbox(key="_group_mood_filter_all").value, "すべて表示")
         self.assertTrue(any(f"ムード: {selected_mood_caption}" in item.value for item in app.caption))
+        mood_options = app.selectbox(key="_group_mood_filter_all").options[1:]
+        mood_traces = [
+            trace for trace in plotly_traces(app)
+            if trace.get("name") in mood_options
+        ]
+        self.assertEqual({trace["name"] for trace in mood_traces}, set(mood_options))
+        self.assertTrue(all(len(trace.get("customdata", [])) <= 25 for trace in mood_traces))
+        self.assertLessEqual(sum(len(trace.get("customdata", [])) for trace in mood_traces), 75)
+        self.assertTrue(any(trace.get("name") == "選択中の曲" for trace in plotly_traces(app)))
         other_mood = next(
             mood for mood in app.selectbox(key="_group_mood_filter_all").options
             if mood not in ("すべて表示", selected_mood_caption)
@@ -293,6 +307,11 @@ class PageTests(unittest.TestCase):
         other_mood_results = app.dataframe[0].value
         self.assertTrue(other_mood_results["ムード（グループ）"].eq(other_mood).all())
         self.assertTrue(any(f"該当: {len(other_mood_results)}曲" in item.value for item in app.subheader))
+        self.assertTrue(all(
+            trace.get("name") == other_mood
+            for trace in plotly_traces(app)
+            if trace.get("name") != "選択中の曲"
+        ))
 
         app.selectbox(key="_group_mood_filter_all").set_value(selected_mood_caption).run()
         self.assertEqual(len(app.dataframe[0].value), 100)
@@ -302,6 +321,14 @@ class PageTests(unittest.TestCase):
         bpm_results = app.dataframe[0].value
         self.assertEqual(bpm_results["BPM"].tolist(), [101])
         self.assertTrue(any("該当: 1曲" in item.value for item in app.subheader))
+        bpm_chart_rows = [
+            row
+            for trace in plotly_traces(app)
+            if trace.get("name") != "選択中の曲"
+            for row in trace.get("customdata", [])
+        ]
+        self.assertTrue(bpm_chart_rows)
+        self.assertTrue(all(row[2] == 101 for row in bpm_chart_rows))
 
         app.switch_page("pages/曲の検索・選択.py").run()
         app.text_input(key="_search_query").set_value("Ghost").run()
@@ -322,6 +349,13 @@ class PageTests(unittest.TestCase):
         self.assertFalse(any("選択中の曲:" in item.value for item in app.info))
         self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         self.assertEqual(app.selectbox(key="_group_mood_filter_all").value, "すべて表示")
+        mood_traces = [
+            trace for trace in plotly_traces(app)
+            if trace.get("name") in app.selectbox(key="_group_mood_filter_all").options[1:]
+        ]
+        self.assertTrue(all(len(trace.get("customdata", [])) <= 25 for trace in mood_traces))
+        self.assertLessEqual(sum(len(trace.get("customdata", [])) for trace in mood_traces), 75)
+        self.assertFalse(any(trace.get("name") == "選択中の曲" for trace in plotly_traces(app)))
 
     def test_unknown_genre_song_can_be_compared_without_invented_values(self):
         raw = fixture()
