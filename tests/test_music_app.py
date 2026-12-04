@@ -283,20 +283,20 @@ class PageTests(unittest.TestCase):
         self.assertEqual(similarities["特徴距離"].tolist(), sorted(similarities["特徴距離"].tolist()))
         selected_mood_caption = next(item.value.split(":", 1)[1].strip()
                                      for item in app.caption if item.value.startswith("ムード:"))
-        self.assertEqual(app.selectbox(key="_group_mood_filter").value, selected_mood_caption)
-        self.assertTrue(similarities["ムード（グループ）"].eq(selected_mood_caption).all())
+        self.assertEqual(app.selectbox(key="_group_mood_filter_all").value, "すべて表示")
+        self.assertTrue(any(f"ムード: {selected_mood_caption}" in item.value for item in app.caption))
         other_mood = next(
-            mood for mood in app.selectbox(key="_group_mood_filter").options
+            mood for mood in app.selectbox(key="_group_mood_filter_all").options
             if mood not in ("すべて表示", selected_mood_caption)
         )
-        app.selectbox(key="_group_mood_filter").set_value(other_mood).run()
+        app.selectbox(key="_group_mood_filter_all").set_value(other_mood).run()
         other_mood_results = app.dataframe[0].value
         self.assertTrue(other_mood_results["ムード（グループ）"].eq(other_mood).all())
         self.assertTrue(any(f"該当: {len(other_mood_results)}曲" in item.value for item in app.subheader))
 
-        app.selectbox(key="_group_mood_filter").set_value(selected_mood_caption).run()
+        app.selectbox(key="_group_mood_filter_all").set_value(selected_mood_caption).run()
         self.assertEqual(len(app.dataframe[0].value), 100)
-        app.selectbox(key="_group_mood_filter").set_value("すべて表示").run()
+        app.selectbox(key="_group_mood_filter_all").set_value("すべて表示").run()
         self.assertEqual(len(app.dataframe[0].value), 100)
         app.slider[0].set_value((101, 101)).run()
         bpm_results = app.dataframe[0].value
@@ -314,13 +314,14 @@ class PageTests(unittest.TestCase):
         self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         selected_mood_caption = next(item.value.split(":", 1)[1].strip()
                                      for item in app.caption if item.value.startswith("ムード:"))
-        self.assertEqual(app.selectbox(key="_group_mood_filter").value, selected_mood_caption)
+        self.assertEqual(app.selectbox(key="_group_mood_filter_all").value, "すべて表示")
+        self.assertTrue(any(f"ムード: {selected_mood_caption}" in item.value for item in app.caption))
         self.assertIn("特徴距離", app.dataframe[0].value.columns)
         app.button(key="_group_clear_selected_song").click().run()
         self.assertNotIn("selected_track_id", app.session_state)
         self.assertFalse(any("選択中の曲:" in item.value for item in app.info))
         self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
-        self.assertEqual(app.selectbox(key="_group_mood_filter").value, "すべて表示")
+        self.assertEqual(app.selectbox(key="_group_mood_filter_all").value, "すべて表示")
 
     def test_unknown_genre_song_can_be_compared_without_invented_values(self):
         raw = fixture()

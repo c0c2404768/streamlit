@@ -17,7 +17,7 @@ st.set_page_config(
 def clear_group_selection():
     clear_selection()
     st.session_state["_group_filter_source_track_id"] = None
-    st.session_state["_group_mood_filter"] = "すべて表示"
+    st.session_state["_group_mood_filter_all"] = "すべて表示"
 
 
 # ---------------------------------------------------------
@@ -93,14 +93,16 @@ with st.container(border=True):
         "🌙 バラード・チル系（静か・落ち着き）",
         "🔥 ロック・エナジー系（激しい・スピード感）"
     ]
-    mood_filter_key = "_group_mood_filter"
+    mood_filter_key = "_group_mood_filter_all"
     source_track_key = "_group_filter_source_track_id"
     selected_track_id = str(selected_song["track_id"]) if selected_song is not None else None
-    if source_track_key not in st.session_state or st.session_state[source_track_key] != selected_track_id:
+    if (
+        source_track_key not in st.session_state
+        or st.session_state[source_track_key] != selected_track_id
+        or mood_filter_key not in st.session_state
+    ):
         st.session_state[source_track_key] = selected_track_id
-        st.session_state[mood_filter_key] = (
-            selected_song["ムード（グループ）"] if selected_song is not None else mood_options[0]
-        )
+        st.session_state[mood_filter_key] = mood_options[0]
     else:
         if st.session_state.get(mood_filter_key) not in mood_options:
             st.session_state[mood_filter_key] = mood_options[0]
@@ -111,10 +113,7 @@ with st.container(border=True):
             mood_options,
             key=mood_filter_key
         )
-        if selected_song is not None:
-            st.caption("選択曲のムードを初期値に設定しました。必要に応じて変更できます。")
-        else:
-            st.caption("ムードを選ぶと、表示する楽曲を絞り込めます。")
+        st.caption("初期状態はすべて表示です。必要に応じてムードを選んで絞り込めます。")
 
     with col2:
         min_bpm = int(df["tempo"].min())
