@@ -5,11 +5,11 @@ import re
 import pandas as pd
 import streamlit as st
 
-from music_app.data import ADDED_GENRE_SOURCES, Catalog, normalize_text
+from music_app.data import ADDED_GENRE_SOURCES, REGIONS, Catalog, normalize_text, tracks_in_region
 from music_app.genre_names import genre_label
 from music_app.selection import clear_selection, select_track, selected_track
 
-PAGE_SIZE = 25
+PAGE_SIZE = 10
 ALL_GENRES = "__all__"
 UNREGISTERED = "__unregistered__"
 # 検索欄を目立たせる：メインカラーの枠と少し大きな文字
@@ -19,6 +19,8 @@ SEARCH_BOX_STYLE = """<style>
 [class*="st-key-_search_row_"] { border-bottom: 1px solid #E3EAE6; padding: .25rem 0; }
 .st-key-_search_row_head { border-bottom: 2px solid #D3DDD8; }
 .st-key-_search_row_head p { font-size: .85rem; color: #5F6B66; }
+[class*="st-key-_search_row_off_"] { opacity: .22; }
+[class*="st-key-_search_row_off_"]:hover { opacity: .4; }
 </style>"""
 ROW_WIDTHS = [3.2, 2.6, 2, 1, 1.5]  # 曲名・アーティスト・ジャンル・人気度・ボタン
 
@@ -62,14 +64,15 @@ def _md(text) -> str:
 
 def render_result_rows(catalog: Catalog, visible: pd.DataFrame, chosen_id: str | None):
     """検索結果を1行ずつ並べ、各行の「選ぶ」ボタンで基準の曲を決める（表のマス選択はしない）。
-    曲を選んだあとは、ほかの行を薄い灰色にしてボタンを押せないようにする。"""
+    曲を選んだあとは、ほかの行をかなり薄くしてボタンを押せないようにする。
+    「選択中」をもう一度押すと選択を解除する。"""
     with st.container(key="_search_row_head"):
         for column, label in zip(st.columns(ROW_WIDTHS, vertical_alignment="center"), ["曲名", "アーティスト", "ジャンル", "人気度", ""]):
             column.markdown(f"**{label}**" if label else "")
     for number, (track_id, row) in enumerate(visible.iterrows()):
         picked = track_id == chosen_id
         locked = chosen_id is not None and not picked
-        with st.container(key=f"_search_row_{number}"):
+        with st.container(key=f"_search_row_{'off_' if locked else ''}{number}"):
             title, artist, genre, popularity, action = st.columns(ROW_WIDTHS, vertical_alignment="center")
             gray = (lambda text: f":gray[{text}]") if locked else (lambda text: text)
             title.markdown(gray(f"**{_md(row.track_name)}**" if picked else _md(row.track_name)))
@@ -77,7 +80,11 @@ def render_result_rows(catalog: Catalog, visible: pd.DataFrame, chosen_id: str |
             genre.markdown(gray(_md(row.genres)))
             popularity.markdown(gray("—" if pd.isna(row.popularity) else f"{row.popularity:.0f}"))
             if picked:
-                action.button("選択中", key=f"_pick_{track_id}", icon=":material/check:", type="primary", disabled=True, width="stretch")
+                if action.button("選択中", key=f"_pick_{track_id}", icon=":material/check:", type="primary",
+                                 help="もう一度押すと選択を解除します", width="stretch"):
+                    clear_selection()
+                    st.toast("選択を解除しました。")
+                    st.rerun()
             elif action.button("選ぶ", key=f"_pick_{track_id}", disabled=locked, width="stretch"):
                 select_track(catalog.tracks, track_id)
                 st.toast("基準にする曲を選択しました。ほかの画面でもこの曲を使えます。")
@@ -86,6 +93,12 @@ def render_result_rows(catalog: Catalog, visible: pd.DataFrame, chosen_id: str |
 
 def reset_page():
     st.session_state["_search_page"] = 1
+
+
+def move_page(step: int, pages: int):
+    """「前へ」「次へ」ボタン用。1〜pages の範囲で1ページ動かす。"""
+    current = st.session_state.get("_search_page", 1)
+    st.session_state["_search_page"] = min(max(current + step, 1), pages)
 
 
 def render_search(catalog: Catalog):
@@ -115,12 +128,14 @@ def render_search(catalog: Catalog):
         st.caption("大文字・小文字、全角・半角を区別しません。空白で区切ると、すべての語を含む曲を検索します。")
 
     # 絞り込みと並べ替えは、検索欄の下に横並びで小さめにまとめる
-    left, right = st.columns(2)
+    left, middle, right = st.columns(3)
     genre = left.selectbox("ジャンルで絞る", genre_options, key="_search_genre", on_change=reset_page,
                            format_func=lambda value: "すべてのジャンル" if value == ALL_GENRES else "ジャンル未登録" if value == UNREGISTERED else genre_label(value))
+    region = middle.selectbox("アーティスト", list(REGIONS), key="_search_region", on_change=reset_page,
+                              format_func=REGIONS.get)
     order = right.selectbox("表示順", ["一致順", "人気度順", "曲名順"], key="_search_order", on_change=reset_page)
     st.session_state["search_genre"] = genre
-    candidates = tracks_in_genre(catalog, None if genre == ALL_GENRES else genre)
+    candidates = tracks_in_region(tracks_in_genre(catalog, None if genre == ALL_GENRES else genre), region)
     if catalog.tracks.data_sources.str.contains("Tunebat", regex=False, na=False).any():
         only_added = st.checkbox("追加したTunebatの曲だけ表示", key="_search_only_added", on_change=reset_page)
         if only_added:
@@ -135,15 +150,23 @@ def render_search(catalog: Catalog):
         pages = math.ceil(len(results) / PAGE_SIZE)
         if st.session_state.get("_search_page", 1) > pages:
             st.session_state["_search_page"] = 1
-        page = st.number_input("ページ", min_value=1, max_value=pages, step=1, key="_search_page")
+        page = st.session_state.get("_search_page", 1)
         start = (page - 1) * PAGE_SIZE
         visible = results.iloc[start:start + PAGE_SIZE].set_index("track_id", drop=False)
-        st.caption(f"{start + 1:,}〜{min(start + PAGE_SIZE, len(results)):,}曲目 ／ {pages:,}ページ")
+        st.caption(f"{start + 1:,}〜{min(start + PAGE_SIZE, len(results)):,}曲目を表示（1ページ {PAGE_SIZE}曲）")
         chosen = selected_track(catalog.tracks)
         render_result_rows(catalog, visible, None if chosen is None else chosen["track_id"])
+        # ページ送り：前へ／ページ番号／次へ を結果の下にまとめる
+        back, number, total, forward = st.columns([1.2, 1, 1, 1.2], vertical_alignment="center")
+        back.button("前へ", key="_search_prev", icon=":material/chevron_left:", width="stretch",
+                    disabled=page <= 1, on_click=move_page, args=(-1, pages))
+        number.number_input("ページ", min_value=1, max_value=pages, step=1, key="_search_page", label_visibility="collapsed")
+        total.markdown(f"／ {pages:,}ページ")
+        forward.button("次へ", key="_search_next", icon=":material/chevron_right:", width="stretch",
+                       disabled=page >= pages, on_click=move_page, args=(1, pages))
         if chosen is not None:
             note, button = st.columns([3, 1], vertical_alignment="center")
-            note.caption(f"「{chosen['track_name']}」を選択中です。ほかの曲を選ぶときは「選び直す」を押してください。")
+            note.caption(f"「{chosen['track_name']}」を選択中です。ほかの曲を選ぶときは「選択中」か「選び直す」を押してください。")
             if button.button("選び直す", key="_search_reselect", icon=":material/refresh:", width="stretch"):
                 clear_selection()
                 st.rerun()
@@ -151,7 +174,7 @@ def render_search(catalog: Catalog):
     st.divider()
     st.subheader("現在選択している曲")
     if song is None:
-        st.info("検索結果から曲を選び、表の行をクリックしてください。")
+        st.info("検索結果から、曲の右にある「選ぶ」を押してください。")
     else:
         st.write(f"**{song['track_name']}**")
         st.write(song["artists"])
