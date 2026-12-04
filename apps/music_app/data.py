@@ -240,6 +240,22 @@ JAPANESE_CHARS = "[\u3040-\u30ff\u4e00-\u9fff]"  # ひらがな・カタカナ�
 JAPANESE_GENRES = r"(?:^|/ )j-(?:pop|rock|idol)(?: |$)"  # j-dance は海外のダンスホール曲も多いので使わない
 
 
+REGIONS = {"all": "すべてのアーティスト", "japan": "日本のアーティスト", "overseas": "海外のアーティスト"}
+
+
+def japanese_mask(tracks: pd.DataFrame) -> pd.Series:
+    """日本のアーティストの曲か（データ読み込み時に付けた印。なければその場で判定する）。"""
+    return tracks.japanese_artist.astype(bool) if "japanese_artist" in tracks else is_japanese_artist(tracks)
+
+
+def tracks_in_region(tracks: pd.DataFrame, region: str) -> pd.DataFrame:
+    """region が "japan" なら日本のアーティスト、"overseas" なら海外のアーティストの曲だけにする。"""
+    if region not in ("japan", "overseas"):
+        return tracks
+    japan = japanese_mask(tracks)
+    return tracks.loc[japan if region == "japan" else ~japan]
+
+
 def is_japanese_artist(tracks: pd.DataFrame, names: dict[str, str] | None = None) -> pd.Series:
     """日本のアーティストの曲かどうか。次のどれかに当てはまれば日本とする。
     ・対応表に載っている（Wikidata で日本の歌手・グループとされた人。YOASOBI のように公式名がローマ字の人も含む）
