@@ -98,7 +98,9 @@ with st.container(border=True):
     selected_track_id = str(selected_song["track_id"]) if selected_song is not None else None
     if source_track_key not in st.session_state or st.session_state[source_track_key] != selected_track_id:
         st.session_state[source_track_key] = selected_track_id
-        st.session_state[mood_filter_key] = mood_options[0]
+        st.session_state[mood_filter_key] = (
+            selected_song["ムード（グループ）"] if selected_song is not None else mood_options[0]
+        )
     else:
         if st.session_state.get(mood_filter_key) not in mood_options:
             st.session_state[mood_filter_key] = mood_options[0]
@@ -109,7 +111,10 @@ with st.container(border=True):
             mood_options,
             key=mood_filter_key
         )
-        st.caption("必要に応じてムードを選ぶと、表示する楽曲を絞り込めます。")
+        if selected_song is not None:
+            st.caption("選択曲のムードを初期値に設定しました。必要に応じて変更できます。")
+        else:
+            st.caption("ムードを選ぶと、表示する楽曲を絞り込めます。")
 
     with col2:
         min_bpm = int(df["tempo"].min())
