@@ -257,7 +257,7 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertNotIn("selected_track_id", app.session_state)
 
-    def test_group_page_uses_selected_song_and_limits_search_results(self):
+    def test_group_page_filters_songs_without_keyword_search(self):
         raw = fixture()
         extras = []
         for i in range(550):
@@ -274,8 +274,8 @@ class PageTests(unittest.TestCase):
 
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state["selected_track_id"], COMEDY)
-        self.assertTrue(any("選択中の曲: Comedy / Gen Hoshino" in item.value for item in app.text))
-        self.assertEqual(app.text_input(key="_group_keyword").value, "Comedy / Gen Hoshino")
+        self.assertTrue(any("選択中の曲: Comedy / Gen Hoshino" in item.value for item in app.info))
+        self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         similarities = app.dataframe[0].value
         self.assertEqual(len(similarities), 100)
         self.assertNotIn("Comedy", similarities["曲名"].tolist())
@@ -285,11 +285,7 @@ class PageTests(unittest.TestCase):
                                      for item in app.caption if item.value.startswith("ムード:"))
         self.assertEqual(app.selectbox(key="_group_mood_filter").value, selected_mood_caption)
         app.selectbox(key="_group_mood_filter").set_value("すべて表示").run()
-        app.text_input(key="_group_keyword").set_value("").run()
         self.assertEqual(len(app.dataframe[0].value), 100)
-
-        app.text_input(key="_group_keyword").set_value("Comedy").run()
-        self.assertEqual(len(app.dataframe[0].value), 2)
 
         app.switch_page("pages/曲の検索・選択.py").run()
         app.text_input(key="_search_query").set_value("Ghost").run()
@@ -298,12 +294,14 @@ class PageTests(unittest.TestCase):
         selected_mood_caption = next(item.value.split(":", 1)[1].strip()
                                      for item in app.caption if item.value.startswith("ムード:"))
         self.assertEqual(app.session_state["selected_track_id"], GHOST)
-        self.assertEqual(app.text_input(key="_group_keyword").value, "Ghost - Acoustic / Ben Woodward")
+        self.assertTrue(any("選択中の曲: Ghost - Acoustic / Ben Woodward" in item.value for item in app.info))
+        self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         self.assertEqual(app.selectbox(key="_group_mood_filter").value, selected_mood_caption)
         self.assertIn("特徴距離", app.dataframe[0].value.columns)
         app.button(key="_group_clear_selected_song").click().run()
         self.assertNotIn("selected_track_id", app.session_state)
-        self.assertEqual(app.text_input(key="_group_keyword").value, "")
+        self.assertFalse(any("選択中の曲:" in item.value for item in app.info))
+        self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         self.assertEqual(app.selectbox(key="_group_mood_filter").value, "すべて表示")
 
     def test_unknown_genre_song_can_be_compared_without_invented_values(self):
