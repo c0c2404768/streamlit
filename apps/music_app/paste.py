@@ -1,6 +1,6 @@
 """小林担当：Tunebat の曲ページをコピーして貼り付けた文章から、曲の情報を読み取って追加する。
 
-Tunebat の曲ページを選択してコピーすると、次のような並びの文章になる（値のあとに項目名）。
+Tunebat の曲ページで Ctrl+A（全選択）してコピーすると、次のような並びの文章になる（値のあとに項目名）。
 
     Mariah Carey
     All I Want for Christmas Is You
@@ -95,7 +95,7 @@ def parse_tunebat_text(text: str, url: str = "") -> dict:
     start = next((i for i, line in enumerate(lines) if LABELS.get(line.lower()) == "key" and i >= 1 and _key(lines[i - 1])), None)
     if start is None:
         raise ValueError("曲の情報が見つかりませんでした。Tunebat の「曲のページ」（Key・BPM・Popularity などが並ぶページ）"
-                         "を開いて、曲名から下をコピーしてください。ブラウザの自動翻訳がオンの場合は、オフにしてからコピーしてください。")
+                         "を開いて、Ctrl+A（Mac は ⌘+A）でページ全体を選んでからコピーしてください。ブラウザの自動翻訳がオンの場合は、オフにしてからコピーしてください。")
     key, mode = _key(lines[start - 1])
     title = lines[start - 2] if start >= 2 else ""
     artist = lines[start - 3] if start >= 3 else ""
@@ -125,7 +125,7 @@ def parse_tunebat_text(text: str, url: str = "") -> dict:
     missing = [name for label, name in REQUIRED.items() if label not in values]
     if missing:
         raise ValueError("次の項目が読み取れませんでした：" + "、".join(missing)
-                         + "。曲名から「Loudness」までがコピーに入っているか確かめてください。")
+                         + "。曲のページで Ctrl+A（Mac は ⌘+A）を押してページ全体を選び、コピーし直してください。")
     for label in ("popularity", *UNIT):
         if label in values and not 0 <= values[label] <= 100:
             raise ValueError(f"{label} の値（{values[label]:g}）が0〜100の範囲にありません。")
