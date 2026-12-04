@@ -10,9 +10,9 @@ from music_app.selection import selected_track
 SEARCH = "pages/曲の検索・選択.py"
 SIMILAR = "pages/似ている楽曲.py"
 ANALYSES = (
-    ("pages/ジャンル比較.py", "ジャンル比較", "📊", "ジャンルごとに、テンポや明るさなどの特徴の分布を比べる"),
-    ("pages/グループ分け.py", "グループ分け", "🧩", "音の特徴が近い曲どうしを、いくつかのグループに分ける"),
-    ("pages/人気度との関係.py", "人気度との関係", "📈", "音の特徴やジャンルと人気度の関係の強さを調べる"),
+    ("pages/ジャンル比較.py", "ジャンル比較", ":material/bar_chart:", "ジャンルごとに、テンポや明るさなどの特徴の分布を比べる"),
+    ("pages/グループ分け.py", "グループ分け", ":material/scatter_plot:", "音の特徴が近い曲どうしを、いくつかのグループに分ける"),
+    ("pages/人気度との関係.py", "人気度との関係", ":material/insights:", "音の特徴やジャンルと人気度の関係の強さを調べる"),
 )
 
 
@@ -41,7 +41,7 @@ def render_selected(song: dict | None):
         st.caption(f"{_text(song.get('artists'))}　／　ジャンル：{genres}　／　人気度：{pop}")
         left, right = st.columns(2)
         with left:
-            st.page_link(SIMILAR, label="この曲に似ている曲を見る", icon="🎧")
+            st.page_link(SIMILAR, label="この曲に似ている曲を見る", icon=":material/headphones:")
         with right:
             search_button("別の曲を選び直す", key="_home_research", primary=False)
 
@@ -68,7 +68,7 @@ def render_basis(catalog: Catalog):
         st.markdown("**音の特徴と人気度の関係はとても弱い**ことが分かりました。"
                     "人気度で絞ると、音は好みに近いのに人気が低いだけの曲を見落としてしまいます。"
                     "そのため、このアプリは**音の特徴だけ**で似ている曲を探し、人気度は好みで絞り込む条件にとどめています。")
-        st.page_link("pages/人気度との関係.py", label="詳しい分析を見る（人気度との関係）", icon="📈")
+        st.page_link("pages/人気度との関係.py", label="詳しい分析を見る（人気度との関係）", icon=":material/insights:")
 
 
 def render_home(catalog: Catalog, show_title: bool = True):
@@ -91,7 +91,7 @@ def render_home(catalog: Catalog, show_title: bool = True):
     with steps[1]:
         st.markdown("**2. 似ている曲を見る**")
         st.caption("音の特徴が近い順にランキングで表示します。人気度やジャンルで絞り込めます。")
-        st.page_link(SIMILAR, label="似ている楽曲", icon="🎧")
+        st.page_link(SIMILAR, label="似ている楽曲", icon=":material/headphones:")
     with steps[2]:
         st.markdown("**3. 分析を見る**")
         st.caption("ジャンルや人気度と、音の特徴の関係をグラフで確かめます。")
