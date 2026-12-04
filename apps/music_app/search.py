@@ -121,4 +121,4 @@ def render_search(catalog: Catalog):
         if st.button("曲の選択を解除", key="_search_clear"):
             clear_selection()
             st.rerun()
-        st.page_link("pages/ジャンル比較.py", label="この曲とジャンルの特徴を比較する", icon="📊")
+        st.page_link("pages/ジャンル比較.py", label="この曲とジャンルの特徴を比較する", icon=":material/bar_chart:")

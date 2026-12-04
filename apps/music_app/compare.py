@@ -21,7 +21,7 @@ from music_app.similar import similarity_matrix
 RADAR = CORE_FEATURES
 ALL_GENRES = "__all__"
 SHOW = 3
-SONG_COLOR, SIMILAR_COLOR = "#C55A11", "#2E8B6A"
+SONG_COLOR, SIMILAR_COLOR = "#C55A11", "#2E7D6B"  # アクセント（選んだ曲）・メイン（似ている曲）
 SHORT_LABELS = {"danceability": "ノリ"}  # 小さい図では横幅が足りないので短くする
 
 
