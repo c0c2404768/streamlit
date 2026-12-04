@@ -100,3 +100,22 @@ class ComparePageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_summary_text_says_if_the_song_is_popular_among_similar_songs():
+    from music_app.compare import summary_text
+    assert "かなり人気のある曲です（平均より 20 高い）" in summary_text(3, 57, 65, 45)
+    assert "人気度が低いようです（平均より 10 低い）" in summary_text(3, 57, 35, 45)
+    assert "人気のある曲です（平均より 3 高い）" in summary_text(3, 57, 48, 45)
+    assert "やや低いようです（平均より 4 低い）" in summary_text(3, 57, 41, 45)
+    assert "ちょうど平均くらい" in summary_text(3, 57, 45.2, 45)
+    assert summary_text(3, 57, None, 45) == "音がよく似た3曲でも、人気度には最大 57 の差があります。"
+
+
+def test_tracks_in_region_splits_japan_and_overseas():
+    import pandas as pd
+    from music_app.data import tracks_in_region
+    tracks = pd.DataFrame({"artists": ["星野源", "Avicii"], "genres": ["j-pop", "edm"], "japanese_artist": [True, False]})
+    assert list(tracks_in_region(tracks, "japan").artists) == ["星野源"]
+    assert list(tracks_in_region(tracks, "overseas").artists) == ["Avicii"]
+    assert len(tracks_in_region(tracks, "all")) == 2
