@@ -148,7 +148,7 @@ def render_search(catalog: Catalog):
         st.warning("該当する曲がありません。検索語を短くするか、ジャンルや追加曲の絞り込み条件を変えてください。")
         with st.container(border=True, key="_search_not_found"):
             st.markdown("**調べたい曲が見つからない場合は**")
-            st.caption("Tunebat（曲の特徴を調べられるサイト）で曲のページを開き、内容をコピーして貼り付けると、その曲を追加して調べられます。")
+            st.caption("Tunebat（曲の特徴を調べられるサイト）で曲のページを開き、Ctrl+A → Ctrl+C でコピーして貼り付けると、その曲を追加して調べられます。")
             if st.button("曲を追加する方法を見る", key="_search_add_song", icon=":material/add_circle:", type="primary"):
                 st.switch_page("pages/曲を追加する.py")
     else:

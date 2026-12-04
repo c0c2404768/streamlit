@@ -65,24 +65,35 @@ def step_open() -> str:
 
 
 def step_select() -> str:
+    """Ctrl+A でページ全体を選ぶ図（どこからどこまで選ぶか迷わないように、ドラッグは使わない）。"""
     metrics = [("87", "BPM"), ("4:16", "Duration"), ("83", "Popularity"), ("47", "Energy"), ("52", "Danceability"),
                ("29", "Happiness")]
-    body = (f"<rect x='34' y='56' width='572' height='196' rx='4' fill='{SELECT}' opacity='0.75'/>"
-            f"<text x='58' y='80' font-size='13' fill='{SUB}'>Kenshi Yonezu</text>"
-            f"<text x='58' y='106' font-size='22' font-weight='700' fill='{INK}'>Lemon</text>")
+    body = (f"<rect x='12' y='46' width='616' height='262' rx='4' fill='{SELECT}' opacity='0.75'/>"
+            f"<rect x='24' y='54' width='592' height='16' rx='3' fill='{PAPER}' opacity='0.55'/>"
+            f"<text x='34' y='66' font-size='10' fill='{SUB}'>Key &amp; BPM Finder　Vocal Remover　Song Mastering　…</text>"
+            f"<text x='34' y='92' font-size='13' fill='{SUB}'>Kenshi Yonezu</text>"
+            f"<text x='34' y='118' font-size='22' font-weight='700' fill='{INK}'>Lemon</text>")
     for i, (value, label) in enumerate(metrics):
-        x, y = 44 + (i % 3) * 190, 126 + (i // 3) * 58
-        body += (f"<rect x='{x}' y='{y}' width='176' height='48' rx='6' fill='{PAPER}' opacity='0.9'/>"
-                 f"<text x='{x + 88}' y='{y + 22}' font-size='17' font-weight='700' fill='{INK}' text-anchor='middle'>{value}</text>"
-                 f"<text x='{x + 88}' y='{y + 40}' font-size='11' fill='{SUB}' text-anchor='middle'>{label}</text>")
-    body += (f"<text x='44' y='278' font-size='12' fill='{SUB}'>… Loudness まで選ぶ</text>"
-             f"<circle cx='40' cy='62' r='6' fill='{ACCENT}'/>" + _cursor(40, 62) +
-             f"<path d='M60 80 C 240 150, 420 190, 590 240' fill='none' stroke='{ACCENT}' stroke-width='3' stroke-dasharray='8 6'/>"
-             f"<path d='M590 240 l-14 -2 l8 -10 z' fill='{ACCENT}'/>" + _cursor(596, 246) +
-             f"<text x='34' y='310' font-size='15' fill='{ACCENT}' font-weight='700'>"
-             "③ 曲名の少し上から、マウスを押したまま下へドラッグして選ぶ</text>"
-             f"<text x='34' y='334' font-size='13' fill='{SUB}'>難しいときは Ctrl+A（Mac は ⌘+A）でページ全体を選んでもOKです</text>")
-    return _browser(body, "tunebat.com/Info/Lemon-Kenshi-Yonezu/…", 352)
+        x, y = 34 + (i % 3) * 138, 130 + (i // 3) * 52
+        body += (f"<rect x='{x}' y='{y}' width='128' height='44' rx='6' fill='{PAPER}' opacity='0.9'/>"
+                 f"<text x='{x + 64}' y='{y + 20}' font-size='16' font-weight='700' fill='{INK}' text-anchor='middle'>{value}</text>"
+                 f"<text x='{x + 64}' y='{y + 36}' font-size='10' fill='{SUB}' text-anchor='middle'>{label}</text>")
+    body += (f"<text x='34' y='252' font-size='11' fill='{SUB}'>Harmonic Mixing Recommendations</text>"
+             f"<rect x='34' y='260' width='400' height='18' rx='3' fill='{PAPER}' opacity='0.6'/>"
+             f"<rect x='34' y='282' width='400' height='18' rx='3' fill='{PAPER}' opacity='0.6'/>"
+             # キーの絵：Ctrl + A
+             f"<rect x='462' y='140' width='150' height='118' rx='12' fill='{PAPER}' stroke='{ACCENT}' stroke-width='3'/>"
+             f"<rect x='478' y='170' width='56' height='44' rx='7' fill='{INK}'/>"
+             f"<text x='506' y='198' font-size='16' font-weight='700' fill='{PAPER}' text-anchor='middle'>Ctrl</text>"
+             f"<text x='545' y='199' font-size='18' font-weight='700' fill='{INK}' text-anchor='middle'>+</text>"
+             f"<rect x='556' y='170' width='44' height='44' rx='7' fill='{INK}'/>"
+             f"<text x='578' y='199' font-size='18' font-weight='700' fill='{PAPER}' text-anchor='middle'>A</text>"
+             f"<text x='537' y='240' font-size='12' fill='{SUB}' text-anchor='middle'>Mac は ⌘ + A</text>"
+             f"<text x='537' y='160' font-size='12' font-weight='700' fill='{ACCENT}' text-anchor='middle'>同時に押す</text>"
+             f"<text x='34' y='338' font-size='15' fill='{ACCENT}' font-weight='700'>"
+             "③ 曲のページを開いたら、Ctrl+A（Mac は ⌘+A）でページ全体を選ぶ</text>"
+             f"<text x='34' y='362' font-size='13' fill='{SUB}'>ページ全体が青くなればOK。下のおすすめ曲も選ばれますが、読み取るときに自動で外します</text>")
+    return _browser(body, "tunebat.com/Info/Lemon-Kenshi-Yonezu/…", 380)
 
 
 def step_copy_paste() -> str:
@@ -135,7 +146,7 @@ def picture(svg: str, alt: str) -> str:
 STEPS = [
     ("Tunebat で曲を探す", step_search, "Tunebat のトップページで曲名を検索する図"),
     ("曲のページを開く", step_open, "検索結果から曲をクリックする図"),
-    ("曲名から下をドラッグして選ぶ", step_select, "曲名から Loudness までをドラッグして選ぶ図"),
+    ("Ctrl+A でページ全体を選ぶ", step_select, "Ctrl+A を押してページ全体を選ぶ図"),
     ("コピーして、このサイトに貼り付ける", step_copy_paste, "Ctrl+C でコピーして Ctrl+V で貼り付ける図"),
     ("確かめて追加する", step_confirm, "読み取った曲を確かめて追加する図"),
 ]
@@ -162,7 +173,7 @@ def render_add_song():
         st.markdown(
             "- **「曲の情報が見つかりませんでした」と出る**：検索結果の一覧ではなく、曲をクリックして開いた「曲のページ」をコピーしてください。"
             "ブラウザの自動翻訳がオンだと項目名が変わるので、オフにしてからコピーしてください。\n"
-            "- **「次の項目が読み取れませんでした」と出る**：選んだ範囲が足りません。曲名から Loudness まで入るように選ぶか、Ctrl+A で全体を選んでください。\n"
+            "- **「次の項目が読み取れませんでした」と出る**：選んだ範囲が足りません。ページの中を一度クリックしてから Ctrl+A（Mac は ⌘+A）を押し、ページ全体を選んでコピーしてください。\n"
             "- **Tunebat で「ロボットではありません」と出る**：チェックを入れると曲のページに進めます。\n"
             "- **数値がすべて 0 の曲**：Tunebat に解析データがないため追加できません。\n"
             "- 追加した曲は、このブラウザでサイトを開いている間だけ使えます。ページを再読み込みすると消えます。")
