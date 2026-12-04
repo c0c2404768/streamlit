@@ -204,14 +204,11 @@ def render_paste_box(catalog: Catalog, key: str = "_paste", compact: bool = Fals
         st.page_link("pages/似ている曲の人気度.py", label="似ている曲との人気度比較", icon=":material/compare_arrows:")
     text = st.text_area("Tunebat の曲ページをコピーして、ここに貼り付け", key=f"{key}_text", height=90 if compact else 160,
                         placeholder="ここをクリックして Ctrl+V（Mac は ⌘+V）で貼り付け")
-    url = "" if compact else st.text_input("曲ページのアドレス（なくても追加できます）", key=f"{key}_url",
-                                           placeholder="https://tunebat.com/Info/…",
-                                           help="アドレスも入れると、Spotify の試聴プレーヤーが使えるようになります。")
     if st.button("読み取る", key=f"{key}_read", icon=":material/content_paste_search:", type="primary", width="stretch"):
         st.session_state.pop(f"{key}_error", None)
         st.session_state.pop(f"{key}_row", None)
         try:
-            row = parse_tunebat_text(text, url)
+            row = parse_tunebat_text(text)
             st.session_state[f"{key}_row"] = row
             st.session_state[f"{key}_title"] = row["track_name"]
             st.session_state[f"{key}_artist"] = row["artists"]
