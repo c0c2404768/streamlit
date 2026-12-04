@@ -243,7 +243,14 @@ if selected_song is not None:
 result_title = "選択曲に値が近い楽曲" if has_selected_song else "該当する楽曲"
 st.subheader(f"🎶 {result_title}（該当: {len(filtered_df):,}曲）")
 if selected_song is None:
-    st.page_link("pages/曲の検索・選択.py", label="曲を検索・選択してムードマップに表示", icon="🔍")
+    if st.button(
+        "曲を検索・選択してムードマップに表示",
+        key="_group_search",
+        icon=":material/search:",
+        type="primary",
+        width="stretch",
+    ):
+        st.switch_page("pages/曲の検索・選択.py")
 display_df = search_results[[TRACK_COL, ARTIST_COL, "ムード（グループ）", "tempo"]].rename(columns={
     TRACK_COL: "曲名",
     ARTIST_COL: "アーティスト",

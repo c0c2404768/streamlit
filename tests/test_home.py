@@ -77,6 +77,9 @@ class HomePageTests(unittest.TestCase):
         app.switch_page("pages/グループ分け.py").run()
         self.assertFalse(app.exception)
         self.assertTrue(any("該当: 59曲" in x.value for x in app.subheader))
+        app.button(key="_group_search").click().run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("曲の検索・選択" in x.value for x in app.title))
 
 
 if __name__ == "__main__":
