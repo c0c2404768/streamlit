@@ -11,13 +11,23 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps"))
 
-from music_app.data import FEATURES, TUNEBAT_CSV, add_tunebat_tracks, dataset_source, prepare_catalog, read_csv_bytes
+import music_app.data as music_data
+from music_app.data import (
+    FEATURES, TUNEBAT_CSV, add_tunebat_tracks, dataset_source, load_catalog,
+    prepare_catalog, read_csv_bytes, read_table_bytes,
+)
 from music_app.genre import comparison_takeaway, distribution_bins, genre_statistics, pairwise_statistics, summary_for_display
 from music_app.search import UNREGISTERED, search_tracks, tracks_in_genre
 from music_app.selection import select_track, selected_track
 
 COMEDY = "5SuOikwiRyPMVoIQDJUgSV"
 GHOST = "4qPNDBW1i3p13qLCt0Ki3A"
+
+
+def pick_track(app, track_id):
+    """検索結果の表で行をクリックしたのと同じ状態にする（AppTest では表のクリックを再現できないため）。"""
+    app.session_state["selected_track_id"] = track_id
+    app.run()
 
 
 def fixture():
@@ -67,6 +77,20 @@ class DataAndSearchTests(unittest.TestCase):
         for encoding in ("utf-8-sig", "cp932"):
             result = read_csv_bytes(raw.to_csv(index=False).encode(encoding))
             self.assertEqual(result.iloc[0].track_name, "日本語の曲")
+
+    def test_parquet_bytes_round_trip(self):
+        raw = fixture().head(1).copy()
+        raw["track_name"] = "日本語の曲"
+        result = read_table_bytes(raw.to_parquet(index=False), "songs.parquet")
+        self.assertEqual(result.iloc[0].track_name, "日本語の曲")
+
+    def test_load_catalog_from_parquet(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "tracks.parquet"
+            fixture().to_parquet(path, index=False)
+            catalog = load_catalog(str(path), path.stat().st_mtime_ns)
+        self.assertEqual(len(catalog.tracks), 59)
+        self.assertEqual(catalog.tracks.iloc[0].track_name, "Comedy")
 
     def test_normalized_multiword_search_and_literal_symbols(self):
         tracks = self.catalog.tracks
@@ -162,6 +186,19 @@ class DataAndSearchTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 dataset_source()
 
+    def test_dataset_source_prefers_parquet_over_csv(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data_dir = Path(temporary) / "data"
+            data_dir.mkdir()
+            parquet_path = data_dir / "dataset.parquet"
+            csv_path = data_dir / "dataset.csv"
+            parquet_path.touch()
+            csv_path.touch()
+            with patch.object(music_data, "REPOSITORY_ROOT", Path(temporary)), patch.dict(os.environ, {"SPOTIFY_DATASET_PATH": ""}):
+                self.assertEqual(Path(dataset_source()[0]), parquet_path)
+                parquet_path.unlink()
+                self.assertEqual(Path(dataset_source()[0]), csv_path)
+
 
 class PageTests(unittest.TestCase):
     def setUp(self):
@@ -189,8 +226,7 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         app.text_input(key="_search_query").set_value("comedy gen").run()
         self.assertEqual(app.number_input(key="_search_page").value, 1)
-        app.selectbox(key="_search_pick").set_value(COMEDY).run()
-        app.button(key="_search_confirm").click().run()
+        pick_track(app, COMEDY)
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state["selected_track_id"], COMEDY)
         app.text_input(key="_search_query").set_value("missing_song").run()
@@ -221,7 +257,7 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertNotIn("selected_track_id", app.session_state)
 
-    def test_group_page_uses_selected_song_and_limits_search_results(self):
+    def test_group_page_filters_songs_without_keyword_search(self):
         raw = fixture()
         extras = []
         for i in range(550):
@@ -233,14 +269,13 @@ class PageTests(unittest.TestCase):
 
         app = self.app()
         app.text_input(key="_search_query").set_value("Comedy").run()
-        app.selectbox(key="_search_pick").set_value(COMEDY).run()
-        app.button(key="_search_confirm").click().run()
+        pick_track(app, COMEDY)
         app.switch_page("pages/グループ分け.py").run()
 
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state["selected_track_id"], COMEDY)
         self.assertTrue(any("選択中の曲: Comedy / Gen Hoshino" in item.value for item in app.text))
-        self.assertEqual(app.text_input(key="_group_keyword").value, "Comedy / Gen Hoshino")
+        self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         similarities = app.dataframe[0].value
         self.assertEqual(len(similarities), 100)
         self.assertNotIn("Comedy", similarities["曲名"].tolist())
@@ -250,26 +285,20 @@ class PageTests(unittest.TestCase):
                                      for item in app.caption if item.value.startswith("ムード:"))
         self.assertEqual(app.selectbox(key="_group_mood_filter").value, selected_mood_caption)
         app.selectbox(key="_group_mood_filter").set_value("すべて表示").run()
-        app.text_input(key="_group_keyword").set_value("").run()
         self.assertEqual(len(app.dataframe[0].value), 100)
-
-        app.text_input(key="_group_keyword").set_value("Comedy").run()
-        self.assertEqual(len(app.dataframe[0].value), 2)
 
         app.switch_page("pages/曲の検索・選択.py").run()
         app.text_input(key="_search_query").set_value("Ghost").run()
-        app.selectbox(key="_search_pick").set_value(GHOST).run()
-        app.button(key="_search_confirm").click().run()
+        pick_track(app, GHOST)
         app.switch_page("pages/グループ分け.py").run()
         selected_mood_caption = next(item.value.split(":", 1)[1].strip()
                                      for item in app.caption if item.value.startswith("ムード:"))
         self.assertEqual(app.session_state["selected_track_id"], GHOST)
-        self.assertEqual(app.text_input(key="_group_keyword").value, "Ghost - Acoustic / Ben Woodward")
+        self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         self.assertEqual(app.selectbox(key="_group_mood_filter").value, selected_mood_caption)
         self.assertIn("特徴距離", app.dataframe[0].value.columns)
         app.button(key="_group_clear_selected_song").click().run()
         self.assertNotIn("selected_track_id", app.session_state)
-        self.assertEqual(app.text_input(key="_group_keyword").value, "")
         self.assertEqual(app.selectbox(key="_group_mood_filter").value, "すべて表示")
 
     def test_unknown_genre_song_can_be_compared_without_invented_values(self):
@@ -286,8 +315,7 @@ class PageTests(unittest.TestCase):
         app.checkbox(key="_search_only_added").check().run()
         app.text_input(key="_search_query").set_value("竹内まりや").run()
         self.assertEqual(len(app.dataframe[0].value), 1)
-        app.selectbox(key="_search_pick").set_value("new-track").run()
-        app.button(key="_search_confirm").click().run()
+        pick_track(app, "new-track")
         app.switch_page("pages/ジャンル比較.py").run()
         self.assertFalse(app.exception)
         self.assertFalse(any(x.key == "_genre_use_selected" for x in app.button))
@@ -303,7 +331,6 @@ class PageTests(unittest.TestCase):
 
     def test_unselected_and_bad_csv_are_explained(self):
         app = self.app()
-        self.assertTrue(app.button(key="_search_confirm").disabled)
         self.assertTrue(any("検索結果から曲を選び" in x.value for x in app.info))
         self.path.write_text("wrong_column\n1\n", encoding="utf-8")
         app.run()
