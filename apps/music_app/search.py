@@ -1,5 +1,6 @@
 """曲名・アーティスト検索、ページ分け、共通の選択状態への受け渡し。"""
 import math
+import re
 
 import pandas as pd
 import streamlit as st
@@ -11,13 +12,15 @@ from music_app.selection import clear_selection, select_track, selected_track
 PAGE_SIZE = 25
 ALL_GENRES = "__all__"
 UNREGISTERED = "__unregistered__"
-LOCKED_PICKED = "background-color: #E2F0EB; color: #1A1C1B; font-weight: 700"  # 選んだ曲の行
-LOCKED_OTHER = "color: #A3ADA8"                                                # 選べない行（薄い灰色）
 # 検索欄を目立たせる：メインカラーの枠と少し大きな文字
 SEARCH_BOX_STYLE = """<style>
 .st-key-_search_box { border-color: #2E7D6B !important; border-width: 2px !important; background: #F3F8F6; }
 .st-key-_search_query input { font-size: 1.15rem; padding-top: .7rem; padding-bottom: .7rem; }
+[class*="st-key-_search_row_"] { border-bottom: 1px solid #E3EAE6; padding: .25rem 0; }
+.st-key-_search_row_head { border-bottom: 2px solid #D3DDD8; }
+.st-key-_search_row_head p { font-size: .85rem; color: #5F6B66; }
 </style>"""
+ROW_WIDTHS = [3.2, 2.6, 2, 1, 1.5]  # 曲名・アーティスト・ジャンル・人気度・ボタン
 
 
 def tracks_in_genre(catalog: Catalog, genre: str | None) -> pd.DataFrame:
@@ -50,6 +53,35 @@ def search_tracks(tracks: pd.DataFrame, query: str, order="一致順") -> pd.Dat
         results.loc[exact, "_rank"] = 0
         keys, ascending = ["_rank", "popularity", "_title", "track_id"], [True, False, True, True]
     return results.sort_values(keys, ascending=ascending, kind="stable", na_position="last")
+
+
+def _md(text) -> str:
+    """曲名などをそのまま表示するため、Markdown の記号を無効にする。"""
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|~<>:$])", r"\\\1", "" if pd.isna(text) else str(text))
+
+
+def render_result_rows(catalog: Catalog, visible: pd.DataFrame, chosen_id: str | None):
+    """検索結果を1行ずつ並べ、各行の「選ぶ」ボタンで基準の曲を決める（表のマス選択はしない）。
+    曲を選んだあとは、ほかの行を薄い灰色にしてボタンを押せないようにする。"""
+    with st.container(key="_search_row_head"):
+        for column, label in zip(st.columns(ROW_WIDTHS, vertical_alignment="center"), ["曲名", "アーティスト", "ジャンル", "人気度", ""]):
+            column.markdown(f"**{label}**" if label else "")
+    for number, (track_id, row) in enumerate(visible.iterrows()):
+        picked = track_id == chosen_id
+        locked = chosen_id is not None and not picked
+        with st.container(key=f"_search_row_{number}"):
+            title, artist, genre, popularity, action = st.columns(ROW_WIDTHS, vertical_alignment="center")
+            gray = (lambda text: f":gray[{text}]") if locked else (lambda text: text)
+            title.markdown(gray(f"**{_md(row.track_name)}**" if picked else _md(row.track_name)))
+            artist.markdown(gray(_md(row.artists)))
+            genre.markdown(gray(_md(row.genres)))
+            popularity.markdown(gray("—" if pd.isna(row.popularity) else f"{row.popularity:.0f}"))
+            if picked:
+                action.button("選択中", key=f"_pick_{track_id}", icon=":material/check:", type="primary", disabled=True, width="stretch")
+            elif action.button("選ぶ", key=f"_pick_{track_id}", disabled=locked, width="stretch"):
+                select_track(catalog.tracks, track_id)
+                st.toast("基準にする曲を選択しました。ほかの画面でもこの曲を使えます。")
+                st.rerun()
 
 
 def reset_page():
@@ -107,37 +139,13 @@ def render_search(catalog: Catalog):
         start = (page - 1) * PAGE_SIZE
         visible = results.iloc[start:start + PAGE_SIZE].set_index("track_id", drop=False)
         st.caption(f"{start + 1:,}〜{min(start + PAGE_SIZE, len(results)):,}曲目 ／ {pages:,}ページ")
-        table = visible[["track_name", "artists", "album_name", "genres", "popularity", "data_sources"]].rename(columns={
-            "track_name": "曲名", "artists": "アーティスト", "album_name": "アルバム", "genres": "ジャンル", "popularity": "人気度", "data_sources": "出典",
-        })
         chosen = selected_track(catalog.tracks)
+        render_result_rows(catalog, visible, None if chosen is None else chosen["track_id"])
         if chosen is not None:
-            # 1曲選んだあとは表を「選べない状態」にする：チェック欄を消し、選んだ曲以外の行を薄い灰色にする
-            chosen_id = chosen["track_id"]
-            locked = table.set_index(visible.index)
-            locked.insert(0, "選択", ["✓" if i == chosen_id else "" for i in locked.index])
-            styled = locked.style.apply(
-                lambda row: [LOCKED_PICKED if row.name == chosen_id else LOCKED_OTHER] * len(row), axis=1
-            ).format({"人気度": "{:.0f}"}, na_rep="")
-            st.dataframe(styled, hide_index=True, width="stretch", key="_search_locked")
             note, button = st.columns([3, 1], vertical_alignment="center")
             note.caption(f"「{chosen['track_name']}」を選択中です。ほかの曲を選ぶときは「選び直す」を押してください。")
             if button.button("選び直す", key="_search_reselect", icon=":material/refresh:", width="stretch"):
                 clear_selection()
-                st.rerun()
-        else:
-            # 表の行をクリックすると、その曲をそのまま基準の曲にする（左端のチェック欄でも選べる）
-            # 検索結果やページが変わったら表を作り直し、前の選択が別の曲に当たらないようにする
-            table_key = "_search_table_" + str(abs(hash(tuple(visible.index))))
-            event = st.dataframe(table, hide_index=True, width="stretch", key=table_key,
-                                 on_select="rerun", selection_mode="single-row")
-            rows = event.selection.rows
-            picked = visible.index[rows[0]] if rows else None
-            # クリックが変わったときだけ選び直す（選択の解除後などに、表の古い選択で選び直さないため）
-            if picked is not None and st.session_state.get("_search_table_done") != (table_key, picked):
-                st.session_state["_search_table_done"] = (table_key, picked)
-                select_track(catalog.tracks, picked)
-                st.toast("基準にする曲を選択しました。ほかの画面でもこの曲を使えます。")
                 st.rerun()
     song = selected_track(catalog.tracks)
     st.divider()
