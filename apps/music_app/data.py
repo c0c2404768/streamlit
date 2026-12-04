@@ -320,9 +320,14 @@ def catalog_for_page() -> Catalog:
     if "catalog_upload_bytes" not in st.session_state and "catalog_csv_bytes" in st.session_state:
         st.session_state["catalog_upload_bytes"] = st.session_state.pop("catalog_csv_bytes")
         st.session_state["catalog_upload_name"] = "upload.csv"
-    with st.sidebar.expander("データの設定"):
+    section = st.sidebar.expander("調べたい曲がなかった場合は", icon=":material/library_add:",
+                                  expanded=st.session_state.pop("open_add_song", False))
+    paste_area, file_area = section.container(), section.container()
+    with file_area:
+        st.divider()
+        st.caption("楽曲データをまとめて入れ替える場合")
         upload_version = st.session_state.get("catalog_upload_version", 0)
-        uploaded = st.file_uploader("別の楽曲ファイルを使う", type=["csv", "parquet"], key=f"_catalog_upload_{upload_version}")
+        uploaded = st.file_uploader("楽曲ファイル（CSV・Parquet）", type=["csv", "parquet"], key=f"_catalog_upload_{upload_version}")
         if uploaded is not None:
             st.session_state["catalog_upload_bytes"] = uploaded.getvalue()
             st.session_state["catalog_upload_name"] = uploaded.name
@@ -350,11 +355,20 @@ def catalog_for_page() -> Catalog:
                 source_label = "指定したデータ" if os.environ.get("SPOTIFY_DATASET_PATH") else "Spotify Tracks Dataset"
                 catalog = load_catalog(*dataset_source(), supplement_stamp=stamp, source_label=source_label)
     except (OSError, ValueError, UnicodeError, pd.errors.ParserError, pa.ArrowException) as exc:
-        st.error("楽曲データを読み込めませんでした。ネットワーク接続を確認するか、左の「データの設定」からCSVまたはParquetを選んでください。")
+        st.error("楽曲データを読み込めませんでした。ネットワーク接続を確認するか、左の「調べたい曲がなかった場合は」からCSVまたはParquetを選んでください。")
         with st.expander("エラーの詳細"):
             st.code(f"{type(exc).__name__}: {exc}\n\n{traceback.format_exc()}", language=None)
         st.stop()
     if catalog.tracks.empty:
         st.warning("利用できる楽曲が0件です。データの内容を確認してください。")
         st.stop()
+    # Tunebat の曲ページを貼り付けて追加した曲（このブラウザで開いている間だけ）
+    from music_app.paste import STATE_KEY, TUNEBAT_URL, add_user_tracks, render_paste_box
+    catalog = add_user_tracks(catalog, st.session_state.get(STATE_KEY, []))
+    with paste_area:
+        st.caption("Tunebat（曲のテンポや明るさなどを調べられるサイト）で曲のページを開き、"
+                   "ページの内容をコピーして下に貼り付けると、その曲を追加して調べられます。")
+        st.link_button("Tunebat を開く", TUNEBAT_URL, icon=":material/open_in_new:", width="stretch")
+        st.page_link("pages/曲を追加する.py", label="やり方を見る（画像つき）", icon=":material/help:")
+        render_paste_box(catalog, key="_side_paste", compact=True)
     return catalog

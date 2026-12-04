@@ -120,21 +120,24 @@ def song_header(song, fixed: bool = False):
             f'{escape(str(song["artists"]))}　／　{escape(str(song["genres"]))}</div></div>')
 
 
-def summary_text(count: int, spread: float, own, average) -> str:
-    """似た曲どうしの人気度の差と、選んだ曲がその中で人気かどうかを文にする。"""
-    text = f"音がよく似た{count}曲でも、人気度には最大 {spread:.0f} の差があります。"
+def summary_text(count: int, own, average) -> str:
+    """選んだ曲の人気度を、似た曲の平均人気度と比べた文にする。"""
     if own is None or pd.isna(own) or pd.isna(average):
-        return text
+        return ""
     diff = round(own - average)
+    head = f"似た特徴をもつ{count}曲の平均人気度と比べて、{abs(diff)} の差があります。" if diff else \
+        f"似た特徴をもつ{count}曲の平均人気度とほぼ同じです。"
     if diff >= 10:
-        return text + f"あなたが選んだ曲は、似た特徴をもつ曲の中でもかなり人気のある曲です（平均より {diff} 高い）。"
-    if diff > 0:
-        return text + f"あなたが選んだ曲は、似た特徴をもつ曲の中でも人気のある曲です（平均より {diff} 高い）。"
-    if diff <= -10:
-        return text + f"あなたが選んだ曲は、似た特徴をもつ曲の中では人気度が低いようです（平均より {-diff} 低い）。隠れた名曲かもしれません。"
-    if diff < 0:
-        return text + f"あなたが選んだ曲は、似た特徴をもつ曲の中では人気度がやや低いようです（平均より {-diff} 低い）。"
-    return text + "あなたが選んだ曲は、似た特徴をもつ曲の中でちょうど平均くらいの人気度です。"
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中でもかなり人気のある曲です。"
+    elif diff > 0:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中でも人気のある曲です。"
+    elif diff <= -10:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中では人気度が低いようです。"
+    elif diff < 0:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中では人気度がやや低いようです。"
+    else:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中でちょうど平均くらいの人気度です。"
+    return head + tail
 
 
 def render_compare(catalog: Catalog):
@@ -183,6 +186,7 @@ def render_compare(catalog: Catalog):
         st.html(radar_svg(tracks, song, SONG_COLOR))
         big_number("人気度", popularity_text(song.get("popularity")), SONG_COLOR, "4rem")
 
-    if not similar.empty and similar.popularity.notna().sum() >= 2:
-        spread = similar.popularity.max() - similar.popularity.min()
-        st.info(summary_text(len(similar), spread, song.get("popularity"), similar.popularity.mean()))
+    if not similar.empty:
+        text = summary_text(len(similar), song.get("popularity"), similar.popularity.mean())
+        if text:
+            st.info(text)

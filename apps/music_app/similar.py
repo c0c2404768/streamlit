@@ -1,4 +1,6 @@
 """及川担当：似ている楽曲の計算・表示、比較グラフ、試聴リンク。"""
+import re
+
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -152,6 +154,14 @@ def spotify_url(track_id: str) -> str:
     return f"https://open.spotify.com/track/{track_id}"
 
 
+def show_player(track_id: str):
+    """Spotify の試聴プレーヤー。貼り付けで追加した曲で Spotify のIDがないときは、案内だけ出す。"""
+    if re.fullmatch(r"[A-Za-z0-9]{22}", str(track_id)):
+        components.iframe(spotify_embed_url(track_id), height=152)
+    else:
+        st.caption("この曲は Spotify のIDがないため試聴できません（追加するときに曲ページのアドレスも入れると試聴できます）。")
+
+
 def spotify_embed_url(track_id: str) -> str:
     return f"https://open.spotify.com/embed/track/{track_id}"
 
@@ -224,6 +234,6 @@ def render_similar(catalog: Catalog):
         pick = st.selectbox("試聴する曲", result.track_id.tolist(), key="_similar_listen",
                             format_func=lambda i: f"{int(result.loc[result.track_id.eq(i), 'rank'].iloc[0])}位 "
                                                   f"{result.loc[result.track_id.eq(i), 'track_name'].iloc[0]}")
-        components.iframe(spotify_embed_url(pick), height=152)
+        show_player(pick)
         st.caption("選んだ曲")
-        components.iframe(spotify_embed_url(base.track_id), height=152)
+        show_player(base.track_id)
