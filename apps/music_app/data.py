@@ -236,6 +236,23 @@ def japanese_artists(value, names: dict[str, str]):
     return ";".join(names.get(normalize_text(part), part.strip()) for part in str(value).split(";"))
 
 
+JAPANESE_CHARS = "[\u3040-\u30ff\u4e00-\u9fff]"  # ひらがな・カタカナ・漢字（pyarrow の正規表現でも使える書き方）
+JAPANESE_GENRES = r"(?:^|/ )j-(?:pop|rock|idol)(?: |$)"  # j-dance は海外のダンスホール曲も多いので使わない
+
+
+def is_japanese_artist(tracks: pd.DataFrame, names: dict[str, str] | None = None) -> pd.Series:
+    """日本のアーティストの曲かどうか。次のどれかに当てはまれば日本とする。
+    ・対応表に載っている（Wikidata で日本の歌手・グループとされた人。YOASOBI のように公式名がローマ字の人も含む）
+    ・名前に漢字・かなが入っている
+    ・J-POP・J-ROCK・J-IDOL のジャンルに入っている（アニメ・J-DANCE は海外の曲も多いので使わない）"""
+    names = {} if names is None else names
+    original = tracks["artists_romaji"] if "artists_romaji" in tracks else tracks.artists
+    in_table = original.fillna("").map(lambda value: any(normalize_text(part) in names for part in str(value).split(";")))
+    has_japanese = tracks.artists.fillna("").astype(str).str.contains(JAPANESE_CHARS, regex=True)
+    japanese_genre = tracks.genres.fillna("").astype(str).str.contains(JAPANESE_GENRES, regex=True)
+    return in_table | has_japanese | japanese_genre
+
+
 def apply_japanese_names(catalog: Catalog, names: dict[str, str] | None = None) -> Catalog:
     """画面に出すアーティスト名を日本語名にする。元のローマ字は artists_romaji に残し、どちらでも検索できるようにする。
     似ている曲の計算やジャンルの補完は、置き換える前（ローマ字）のまま行う。"""
@@ -248,12 +265,14 @@ def apply_japanese_names(catalog: Catalog, names: dict[str, str] | None = None) 
     tracks["artists_romaji"] = tracks.artists
     tracks["artists"] = display
     tracks.loc[changed, "_search"] = tracks.loc[changed, "_search"] + " " + display[changed].map(normalize_text)
+    tracks["japanese_artist"] = is_japanese_artist(tracks, names)
     genre_rows = catalog.genre_rows
     if "artists" in genre_rows:
         genre_rows = genre_rows.copy()
         genre_rows["artists"] = genre_rows.artists.map(lambda value: japanese_artists(value, names))
     report = dict(catalog.report)
     report["アーティスト名を日本語にした曲数"] = int(changed.sum())
+    report["日本のアーティストの曲数"] = int(tracks.japanese_artist.sum())
     return Catalog(genre_rows, tracks, catalog.features, report)
 
 

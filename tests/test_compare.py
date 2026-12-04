@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "apps"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from music_app.compare import find_similar_in, radar_values
-from music_app.data import prepare_catalog
+from music_app.data import apply_japanese_names, is_japanese_artist, prepare_catalog
 from test_music_app import COMEDY, fixture
 
 PAGE = "pages/似ている曲の人気度.py"
@@ -33,6 +33,23 @@ class CompareLogicTests(unittest.TestCase):
         result = find_similar_in(self.catalog, COMEDY, genre)
         self.assertTrue(len(result) > 0)
         self.assertTrue(set(result.track_id) <= ids)
+
+    def test_region_limits_to_japanese_or_overseas_artists(self):
+        catalog = apply_japanese_names(prepare_catalog(fixture()), {"gen hoshino": "星野源", "ben woodward": "Ben Woodward"})
+        flags = catalog.tracks.set_index("track_id").japanese_artist
+        japan = find_similar_in(catalog, COMEDY, region="japan", n=50)
+        overseas = find_similar_in(catalog, COMEDY, region="overseas", n=50)
+        self.assertTrue(flags.loc[japan.track_id].all())
+        self.assertFalse(flags.loc[overseas.track_id].any())
+        self.assertGreater(len(japan), 0)
+        self.assertGreater(len(overseas), 0)
+
+    def test_japanese_artist_rules(self):
+        tracks = prepare_catalog(fixture()).tracks.head(3).copy()
+        tracks["artists"] = ["星野源", "YOASOBI", "Someone"]
+        tracks["genres"] = ["pop", "pop", "j-rock / rock"]
+        self.assertEqual(is_japanese_artist(tracks, {"yoasobi": "YOASOBI"}).tolist(), [True, True, True])
+        self.assertEqual(is_japanese_artist(tracks.assign(genres="pop"), {}).tolist(), [True, False, False])
 
     def test_radar_values_are_between_0_and_1(self):
         song = self.catalog.tracks.iloc[0]
@@ -74,6 +91,8 @@ class ComparePageTests(unittest.TestCase):
         app.selectbox(key="_compare_genre").set_value(app.selectbox(key="_compare_genre").options[1]).run()
         self.assertFalse(app.exception)
         self.assertGreater(len(options), 1)
+        app.selectbox(key="_compare_region").set_value("overseas").run()
+        self.assertFalse(app.exception)
         self.assertTrue(any("（" in o and "）" in o for o in options[1:]))  # 「日本語（英語）」の表示
         self.assertTrue(any("似ている曲との人気度比較" in x.value for x in app.title))
         self.assertFalse(any("分析の詳細を見る" in x.proto.label for x in app.get("page_link")))
