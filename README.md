@@ -21,7 +21,7 @@ python -m streamlit run apps/main.py
 
 - CSVをParquetに変換するには、`python -c "import pandas as pd; pd.read_csv('data/dataset.csv').to_parquet('data/dataset.parquet', index=False)"` を実行します。Parquetの読み書きには `pyarrow` を使います。
 - リポジトリ直下の `data/dataset.parquet` または `data/dataset.csv` に置きます（Git管理からは除外）。
-- 左の「データの設定」からCSVまたはParquetを選べます。アップロードしたデータはページを移動しても利用でき、「標準データに戻す」で解除します。
+- 左の「調べたい曲がなかった場合は」の下の方から、CSVまたはParquetを選べます。アップロードしたデータはページを移動しても利用でき、「標準データに戻す」で解除します。
 - 環境変数 `SPOTIFY_DATASET_PATH` にCSVまたはParquetの絶対パスを設定できます。
 
 読込エラー時は案内を表示します。指定したローカルデータが見つからない場合に、別のデータへ自動で切り替えることはありません。
