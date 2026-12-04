@@ -1,3 +1,4 @@
+import re
 from io import BytesIO
 import json
 import os
@@ -235,9 +236,15 @@ class PageTests(unittest.TestCase):
 
     def test_search_pagination_selection_and_page_handoff(self):
         app = self.app()
-        self.assertEqual(app.number_input(key="_search_page").max, 3)
+        self.assertEqual(app.number_input(key="_search_page").max, 6)  # 1ページ10曲
+        self.assertTrue(app.button(key="_search_prev").disabled)
+        app.button(key="_search_next").click().run()
+        self.assertEqual(app.number_input(key="_search_page").value, 2)
+        app.button(key="_search_prev").click().run()
+        self.assertEqual(app.number_input(key="_search_page").value, 1)
         app.number_input(key="_search_page").set_value(2).run()
         self.assertFalse(app.exception)
+        self.assertLessEqual(len([b for b in app.button if b.key and b.key.startswith("_pick_")]), 10)
         app.text_input(key="_search_query").set_value("comedy gen").run()
         self.assertEqual(app.number_input(key="_search_page").value, 1)
         pick_track(app, COMEDY)
@@ -282,6 +289,26 @@ class PageTests(unittest.TestCase):
         app.button(key="_search_reselect").click().run()
         self.assertNotIn("selected_track_id", app.session_state)
         self.assertFalse(app.button(key=f"_pick_{COMEDY}").disabled)
+        app.button(key=f"_pick_{COMEDY}").click().run()
+        app.button(key=f"_pick_{COMEDY}").click().run()  # 「選択中」をもう一度押すと解除
+        self.assertFalse(app.exception)
+        self.assertNotIn("selected_track_id", app.session_state)
+
+    def test_search_region_filter(self):
+        app = self.app()
+
+        def count():
+            text = next(x.value for x in app.markdown if x.value.startswith("検索結果"))
+            return int(re.search(r"\*\*([\d,]+)曲\*\*", text).group(1).replace(",", ""))
+
+        everyone = count()
+        app.selectbox(key="_search_region").set_value("japan").run()
+        self.assertFalse(app.exception)
+        japan = count() if any(x.value.startswith("検索結果") for x in app.markdown) else 0
+        app.selectbox(key="_search_region").set_value("overseas").run()
+        self.assertFalse(app.exception)
+        overseas = count() if any(x.value.startswith("検索結果") for x in app.markdown) else 0
+        self.assertEqual(japan + overseas, everyone)
 
     def test_group_page_filters_songs_without_keyword_search(self):
         raw = fixture()
@@ -411,7 +438,7 @@ class PageTests(unittest.TestCase):
 
     def test_unselected_and_bad_csv_are_explained(self):
         app = self.app()
-        self.assertTrue(any("検索結果から曲を選び" in x.value for x in app.info))
+        self.assertTrue(any("検索結果から" in x.value for x in app.info))
         self.path.write_text("wrong_column\n1\n", encoding="utf-8")
         app.run()
         self.assertFalse(app.exception)

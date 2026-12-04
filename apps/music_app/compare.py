@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from music_app.data import CORE_FEATURES, Catalog, LABELS, is_japanese_artist
+from music_app.data import CORE_FEATURES, REGIONS, Catalog, LABELS, japanese_mask
 from music_app.genre_names import genre_label
 from music_app.search import tracks_in_genre
 from music_app.selection import selected_track
@@ -20,15 +20,9 @@ from music_app.similar import similarity_matrix
 
 RADAR = CORE_FEATURES
 ALL_GENRES = "__all__"
-REGIONS = {"all": "すべてのアーティスト", "japan": "日本のアーティスト", "overseas": "海外のアーティスト"}
 SHOW = 3
 SONG_COLOR, SIMILAR_COLOR = "#C55A11", "#2E7D6B"  # アクセント（選んだ曲）・メイン（似ている曲）
 SHORT_LABELS = {"danceability": "ノリ"}  # 小さい図では横幅が足りないので短くする
-
-
-def japanese_mask(tracks: pd.DataFrame) -> pd.Series:
-    """日本のアーティストの曲か（データ読み込み時に付けた印。なければその場で判定する）。"""
-    return tracks.japanese_artist.astype(bool) if "japanese_artist" in tracks else is_japanese_artist(tracks)
 
 
 def find_similar_in(catalog: Catalog, track_id: str, genre: str | None = None, n: int = SHOW,
@@ -126,6 +120,23 @@ def song_header(song, fixed: bool = False):
             f'{escape(str(song["artists"]))}　／　{escape(str(song["genres"]))}</div></div>')
 
 
+def summary_text(count: int, spread: float, own, average) -> str:
+    """似た曲どうしの人気度の差と、選んだ曲がその中で人気かどうかを文にする。"""
+    text = f"音がよく似た{count}曲でも、人気度には最大 {spread:.0f} の差があります。"
+    if own is None or pd.isna(own) or pd.isna(average):
+        return text
+    diff = round(own - average)
+    if diff >= 10:
+        return text + f"あなたが選んだ曲は、似た特徴をもつ曲の中でもかなり人気のある曲です（平均より {diff} 高い）。"
+    if diff > 0:
+        return text + f"あなたが選んだ曲は、似た特徴をもつ曲の中でも人気のある曲です（平均より {diff} 高い）。"
+    if diff <= -10:
+        return text + f"あなたが選んだ曲は、似た特徴をもつ曲の中では人気度が低いようです（平均より {-diff} 低い）。隠れた名曲かもしれません。"
+    if diff < 0:
+        return text + f"あなたが選んだ曲は、似た特徴をもつ曲の中では人気度がやや低いようです（平均より {-diff} 低い）。"
+    return text + "あなたが選んだ曲は、似た特徴をもつ曲の中でちょうど平均くらいの人気度です。"
+
+
 def render_compare(catalog: Catalog):
     st.title("似ている曲との人気度比較")
     st.caption("音が似ている曲どうしでも、人気度は大きく違うことがあります。選んだ曲と、音が近い3曲の人気度を比べます。")
@@ -174,4 +185,4 @@ def render_compare(catalog: Catalog):
 
     if not similar.empty and similar.popularity.notna().sum() >= 2:
         spread = similar.popularity.max() - similar.popularity.min()
-        st.info(f"音がよく似た{len(similar)}曲でも、人気度には最大 {spread:.0f} の差があります。")
+        st.info(summary_text(len(similar), spread, song.get("popularity"), similar.popularity.mean()))
