@@ -274,7 +274,7 @@ class PageTests(unittest.TestCase):
 
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state["selected_track_id"], COMEDY)
-        self.assertTrue(any("選択中の曲: Comedy / Gen Hoshino" in item.value for item in app.info))
+        self.assertTrue(any("選択中の曲: Comedy / 星野源" in item.value for item in app.info))  # アーティスト名は日本語で表示
         self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         similarities = app.dataframe[0].value
         self.assertEqual(len(similarities), 100)
