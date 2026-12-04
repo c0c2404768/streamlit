@@ -30,6 +30,8 @@ META = ("track_id", "track_name", "artists")
 TUNEBAT_CSV = Path(__file__).with_name("assets") / "tunebat_tracks.csv"
 # 追加曲のアーティストごとのジャンル（Wikidata のジャンルを114ジャンルに対応させたもの、見つからない場合はアーティスト単位で判断したもの）
 TUNEBAT_GENRES_CSV = Path(__file__).with_name("assets") / "tunebat_artist_genres.csv"
+# 日本のアーティストの日本語表記（元データのローマ字表記 → 日本語名）。表示だけを変え、元データは変えない
+JAPANESE_NAMES_CSV = Path(__file__).with_name("assets") / "artist_names_ja.csv"
 TUNEBAT_PARQUET = TUNEBAT_CSV.with_suffix(".parquet")
 ARTIST_ALIASES = {"gen hoshino": ("星野源", "ほしのげん"), "mariya takeuchi": ("竹内まりや", "たけうちまりや"),
                   **JAPANESE_ARTIST_ALIASES}  # 日本のアーティストは漢字・かなでも検索できるようにする
@@ -218,6 +220,43 @@ def dataset_source() -> tuple[str, int | None]:
     return DATASET_URL, None
 
 
+def load_japanese_names(path: Path | None = None) -> dict[str, str]:
+    """ローマ字表記（小文字・全角半角をそろえたもの）→ 日本語名 の対応表。ファイルがなければ空。"""
+    path = JAPANESE_NAMES_CSV if path is None else path
+    if not path.is_file():
+        return {}
+    table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    return {normalize_text(artist): name for artist, name in zip(table.artist, table.ja) if artist and name}
+
+
+def japanese_artists(value, names: dict[str, str]):
+    """「Gen Hoshino;LiSA」のような複数アーティストも1人ずつ日本語名に置き換える。対応表にない人はそのまま。"""
+    if pd.isna(value):
+        return value
+    return ";".join(names.get(normalize_text(part), part.strip()) for part in str(value).split(";"))
+
+
+def apply_japanese_names(catalog: Catalog, names: dict[str, str] | None = None) -> Catalog:
+    """画面に出すアーティスト名を日本語名にする。元のローマ字は artists_romaji に残し、どちらでも検索できるようにする。
+    似ている曲の計算やジャンルの補完は、置き換える前（ローマ字）のまま行う。"""
+    names = load_japanese_names() if names is None else names
+    if not names:
+        return catalog
+    tracks = catalog.tracks.copy()
+    display = tracks.artists.map(lambda value: japanese_artists(value, names))
+    changed = display.ne(tracks.artists) & display.notna()
+    tracks["artists_romaji"] = tracks.artists
+    tracks["artists"] = display
+    tracks.loc[changed, "_search"] = tracks.loc[changed, "_search"] + " " + display[changed].map(normalize_text)
+    genre_rows = catalog.genre_rows
+    if "artists" in genre_rows:
+        genre_rows = genre_rows.copy()
+        genre_rows["artists"] = genre_rows.artists.map(lambda value: japanese_artists(value, names))
+    report = dict(catalog.report)
+    report["アーティスト名を日本語にした曲数"] = int(changed.sum())
+    return Catalog(genre_rows, tracks, catalog.features, report)
+
+
 @st.cache_data(show_spinner=False)
 def load_catalog(source: str, modified: int | None = None, supplement_stamp: int | None = None,
                  source_label: str = "Spotify Tracks Dataset") -> Catalog:
@@ -233,12 +272,12 @@ def load_catalog(source: str, modified: int | None = None, supplement_stamp: int
         supplement_path = TUNEBAT_PARQUET if TUNEBAT_PARQUET.is_file() else TUNEBAT_CSV
         supplement = read_table_bytes(supplement_path.read_bytes(), supplement_path.name)
         catalog = add_tunebat_tracks(catalog, supplement)
-    return catalog
+    return apply_japanese_names(catalog)
 
 
 @st.cache_data(show_spinner=False)
 def load_uploaded_catalog(content: bytes, file_name: str = "upload.csv") -> Catalog:
-    return prepare_catalog(read_table_bytes(content, file_name))
+    return apply_japanese_names(prepare_catalog(read_table_bytes(content, file_name)))
 
 
 def catalog_for_page() -> Catalog:
