@@ -163,7 +163,7 @@ def render_similar(catalog: Catalog):
     song = selected_track(tracks)
     if song is None:
         st.info("まだ曲が選ばれていません。「曲の検索・選択」で基準にする曲を選んでください。")
-        st.page_link("pages/曲の検索・選択.py", label="曲を検索して選ぶ", icon="🔍")
+        st.page_link("pages/曲の検索・選択.py", label="曲を検索して選ぶ", icon=":material/search:")
         st.stop()
     base = tracks.loc[tracks.track_id.eq(song["track_id"])].iloc[0]
     st.info(f"選択中の曲：{base.track_name} / {base.artists}　｜　{base.genres}")
