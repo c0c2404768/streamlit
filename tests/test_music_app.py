@@ -249,13 +249,25 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(app.selectbox(key="_search_genre").value, "rock")
         self.assertEqual(app.text_input(key="_search_query").value, "")
-        self.assertEqual(len(app.dataframe[0].value), 2)
+        self.assertEqual(len([b for b in app.button if str(b.key).startswith("_pick_")]), 2)  # 検索結果の行（選ぶボタン）
         # AppTestの次回実行先も、switch_pageで描画されたページに合わせる。
         app.switch_page("pages/曲の検索・選択.py").run()
         self.assertEqual(app.session_state["selected_track_id"], COMEDY)
         app.button(key="_search_clear").click().run()
         self.assertFalse(app.exception)
         self.assertNotIn("selected_track_id", app.session_state)
+
+    def test_search_rows_pick_and_lock(self):
+        app = self.app()
+        app.text_input(key="_search_query").set_value("comedy gen").run()
+        app.button(key=f"_pick_{COMEDY}").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["selected_track_id"], COMEDY)
+        others = [b for b in app.button if str(b.key).startswith("_pick_") and b.key != f"_pick_{COMEDY}"]
+        self.assertTrue(all(b.disabled for b in others))  # 選んだあとはほかの曲を選べない
+        app.button(key="_search_reselect").click().run()
+        self.assertNotIn("selected_track_id", app.session_state)
+        self.assertFalse(app.button(key=f"_pick_{COMEDY}").disabled)
 
     def test_group_page_filters_songs_without_keyword_search(self):
         raw = fixture()
@@ -336,7 +348,7 @@ class PageTests(unittest.TestCase):
         app = self.app()
         app.checkbox(key="_search_only_added").check().run()
         app.text_input(key="_search_query").set_value("竹内まりや").run()
-        self.assertEqual(len(app.dataframe[0].value), 1)
+        self.assertEqual(len([b for b in app.button if str(b.key).startswith("_pick_")]), 1)
         pick_track(app, "new-track")
         app.switch_page("pages/ジャンル比較.py").run()
         self.assertFalse(app.exception)
