@@ -1,0 +1,29 @@
+# アプリ全体の見た目（Material Design 3 を参考にした配色・文字・角の丸み）
+# 色はメインカラー（緑）1色＋アクセントカラー（オレンジ）1色にしぼる
+[theme]
+base = "light"
+primaryColor = "#2E7D6B"               # メインカラー：ボタン・選択中の項目・リンク
+backgroundColor = "#FAFCFB"            # 画面の背景（ほぼ白）
+secondaryBackgroundColor = "#EEF4F1"   # 入力欄やカードの背景（メインカラーをごく薄くした色）
+textColor = "#1A1C1B"                  # 文字（真っ黒より少しやわらかい黒）
+borderColor = "#D3DDD8"                # 枠線
+linkColor = "#2E7D6B"
+linkUnderline = false
+orangeColor = "#C55A11"                # アクセントカラー：「選んだ曲」を示す色
+# お知らせ欄（st.info）の青をメインカラーの薄い緑にそろえる
+blueColor = "#2E7D6B"
+blueBackgroundColor = "#E2F0EB"
+blueTextColor = "#1E5246"
+# 文字：日本語が読みやすい Noto Sans JP（Google Fonts）。読み込めないときは端末の標準フォント
+font = "Noto Sans JP:https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap, sans-serif"
+headingFontWeights = [700, 700, 700, 600, 600, 600]   # 見出しは太く
+headingFontSizes = ["2.25rem", "1.625rem", "1.25rem", "1.125rem", "1rem", "0.875rem"]
+metricValueFontWeight = 700
+baseRadius = "0.75rem"                 # カードや入力欄の角を丸く（MD3 の「中くらい」）
+buttonRadius = "full"                  # ボタンは角が完全に丸い形（MD3 のボタン）
+showWidgetBorder = true
+dataframeHeaderBackgroundColor = "#EEF4F1"
+
+[theme.sidebar]
+backgroundColor = "#EEF4F1"            # 左のメニューは背景と少しだけ色を変えて区切る
+secondaryBackgroundColor = "#E2EBE7"

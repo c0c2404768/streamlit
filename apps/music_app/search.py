@@ -4,7 +4,8 @@ import math
 import pandas as pd
 import streamlit as st
 
-from music_app.data import Catalog, normalize_text
+from music_app.data import ADDED_GENRE_SOURCES, Catalog, normalize_text
+from music_app.genre_names import genre_label
 from music_app.selection import clear_selection, select_track, selected_track
 
 PAGE_SIZE = 25
@@ -18,7 +19,10 @@ def tracks_in_genre(catalog: Catalog, genre: str | None) -> pd.DataFrame:
     if genre == UNREGISTERED:
         return catalog.tracks.loc[catalog.tracks.genres.eq("未登録")]
     ids = catalog.genre_rows.loc[catalog.genre_rows.track_genre.eq(genre), "track_id"]
-    return catalog.tracks.loc[catalog.tracks.track_id.isin(ids)]
+    hit = catalog.tracks.track_id.isin(ids)
+    if "genre_source" in catalog.tracks:  # アーティストからジャンルを補った追加曲も、そのジャンルで探せるようにする
+        hit |= catalog.tracks.genre_source.isin(ADDED_GENRE_SOURCES) & catalog.tracks.genres.eq(genre)
+    return catalog.tracks.loc[hit]
 
 
 def search_tracks(tracks: pd.DataFrame, query: str, order="一致順") -> pd.DataFrame:
@@ -63,14 +67,15 @@ def render_search(catalog: Catalog):
     if st.session_state["_search_genre"] not in genre_options:
         st.session_state["_search_genre"] = ALL_GENRES
     genre = st.selectbox("ジャンルで絞る", genre_options, key="_search_genre", on_change=reset_page,
-                         format_func=lambda value: "すべてのジャンル" if value == ALL_GENRES else "ジャンル未登録" if value == UNREGISTERED else value)
+                         format_func=lambda value: "すべてのジャンル" if value == ALL_GENRES else "ジャンル未登録" if value == UNREGISTERED else genre_label(value))
     st.session_state["search_genre"] = genre
     candidates = tracks_in_genre(catalog, None if genre == ALL_GENRES else genre)
     if catalog.tracks.data_sources.str.contains("Tunebat", regex=False, na=False).any():
         only_added = st.checkbox("追加したTunebatの曲だけ表示", key="_search_only_added", on_change=reset_page)
         if only_added:
             candidates = candidates.loc[candidates.data_sources.str.contains("Tunebat", regex=False, na=False)]
-            st.caption("追加曲のジャンルは未登録です。曲を選ぶと、収録されている音の特徴で既存ジャンルと比較できます。")
+            st.caption("追加曲のジャンルはアーティスト単位で付けています（元データの同じアーティスト → Wikidata → アーティスト単位の判断の順）。"
+                       "ジャンル比較の集計には含めていません。")
     query = st.text_input("曲名・アーティストを検索", placeholder="例：元気を出して / 星野源 / Gen Hoshino", key="_search_query", on_change=reset_page)
     st.caption("大文字・小文字、全角・半角を区別しません。空白で区切ると、すべての語を含む曲を検索します。")
     order = st.selectbox("表示順", ["一致順", "人気度順", "曲名順"], key="_search_order", on_change=reset_page)
@@ -89,22 +94,23 @@ def render_search(catalog: Catalog):
         table = visible[["track_name", "artists", "album_name", "genres", "popularity", "data_sources"]].rename(columns={
             "track_name": "曲名", "artists": "アーティスト", "album_name": "アルバム", "genres": "ジャンル", "popularity": "人気度", "data_sources": "出典",
         })
-        st.dataframe(table, hide_index=True, width="stretch")
-        option_labels = {i: f"{row.track_name} / {row.artists} — {row.album_name} [{i[-6:]}]"
-                         for i, row in visible.iterrows()}
-        chosen = st.selectbox(
-            "このページから曲を選ぶ", visible.index.tolist(), index=None,
-            placeholder="曲を選んでください", key="_search_pick",
-            format_func=lambda i: option_labels.get(i, str(i)),
-        )
-        if st.button("この曲を基準にする", disabled=chosen is None, key="_search_confirm", type="primary"):
-            select_track(catalog.tracks, chosen)
-            st.success("基準にする曲を選択しました。ほかの画面でもこの曲を使えます。")
+        # 表の行をクリックすると、その曲をそのまま基準の曲にする（左端のチェック欄でも選べる）
+        # 検索結果やページが変わったら表を作り直し、前の選択が別の曲に当たらないようにする
+        table_key = "_search_table_" + str(abs(hash(tuple(visible.index))))
+        event = st.dataframe(table, hide_index=True, width="stretch", key=table_key,
+                             on_select="rerun", selection_mode="single-row")
+        rows = event.selection.rows
+        picked = visible.index[rows[0]] if rows else None
+        # クリックが変わったときだけ選び直す（選択の解除後などに、表の古い選択で選び直さないため）
+        if picked is not None and st.session_state.get("_search_table_done") != (table_key, picked):
+            st.session_state["_search_table_done"] = (table_key, picked)
+            select_track(catalog.tracks, picked)
+            st.toast("基準にする曲を選択しました。ほかの画面でもこの曲を使えます。")
     song = selected_track(catalog.tracks)
     st.divider()
     st.subheader("現在選択している曲")
     if song is None:
-        st.info("検索結果から曲を選び、「この曲を基準にする」を押してください。")
+        st.info("検索結果から曲を選び、表の行をクリックしてください。")
     else:
         st.write(f"**{song['track_name']}**")
         st.write(song["artists"])
@@ -115,4 +121,4 @@ def render_search(catalog: Catalog):
         if st.button("曲の選択を解除", key="_search_clear"):
             clear_selection()
             st.rerun()
-        st.page_link("pages/ジャンル比較.py", label="この曲とジャンルの特徴を比較する", icon="📊")
+        st.page_link("pages/ジャンル比較.py", label="この曲とジャンルの特徴を比較する", icon=":material/bar_chart:")

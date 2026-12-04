@@ -17,8 +17,6 @@ st.set_page_config(
 def clear_group_selection():
     clear_selection()
     st.session_state["_group_filter_source_track_id"] = None
-    st.session_state["_group_seed_keyword"] = ""
-    st.session_state["_group_keyword"] = ""
     st.session_state["_group_mood_filter"] = "すべて表示"
 
 
@@ -78,56 +76,34 @@ selected_song = selected_track(df)
 # 2. タイトル・導入文
 # ---------------------------------------------------------
 st.title("🎵 楽曲グループ分け（ムードマップ）")
-st.write("楽曲の音響特徴量をもとに自動分類された3つのグループから、気分や条件に合う曲を検索できます。")
+st.write("楽曲の音響特徴量をもとに自動分類された3つのグループを、ムードやBPMで絞り込めます。曲名で探す場合は「曲の検索・選択」ページをご利用ください。")
 
 # ---------------------------------------------------------
-# 3. 楽曲検索・絞り込みUI
+# 3. 楽曲絞り込みUI
 # ---------------------------------------------------------
 with st.container(border=True):
-    st.subheader("🔍 楽曲検索・絞り込み")
-    col1, col2, col3 = st.columns(3)
+    st.subheader("🎚️ 楽曲の絞り込み")
+    if selected_song is not None:
+        st.info(f"選択中の曲: {selected_song['track_name']} / {selected_song['artists']}")
+        st.caption(f"ムード: {selected_song['ムード（グループ）']}")
+    col1, col2 = st.columns(2)
     mood_options = [
         "すべて表示",
         "☀️ ポップ・ハッピー系（明るい・気分が上がる）",
         "🌙 バラード・チル系（静か・落ち着き）",
         "🔥 ロック・エナジー系（激しい・スピード感）"
     ]
-    keyword_key = "_group_keyword"
-    seed_keyword_key = "_group_seed_keyword"
     mood_filter_key = "_group_mood_filter"
     source_track_key = "_group_filter_source_track_id"
     selected_track_id = str(selected_song["track_id"]) if selected_song is not None else None
     if source_track_key not in st.session_state or st.session_state[source_track_key] != selected_track_id:
-        seed_keyword = (
-            f"{selected_song['track_name']} / {selected_song['artists']}"
-            if selected_song is not None else ""
-        )
         st.session_state[source_track_key] = selected_track_id
-        st.session_state[seed_keyword_key] = seed_keyword
-        st.session_state[keyword_key] = seed_keyword
         st.session_state[mood_filter_key] = mood_options[0]
     else:
-        st.session_state.setdefault(keyword_key, "")
-        st.session_state.setdefault(seed_keyword_key, "")
         if st.session_state.get(mood_filter_key) not in mood_options:
             st.session_state[mood_filter_key] = mood_options[0]
 
     with col1:
-        keyword = st.text_input(
-            "キーワード検索（曲名・アーティスト名）",
-            placeholder="例: Lemon / Kenshi Yonezu",
-            key=keyword_key
-        )
-        exact_selected_track = (
-            selected_track_id is not None
-            and keyword == st.session_state[seed_keyword_key]
-        )
-        if exact_selected_track:
-            st.caption("選択曲のIDで厳密に絞り込み中です。キーワードを編集すると通常検索になります。")
-        elif selected_song is not None:
-            st.caption("選択曲を変更すると、キーワードとムードの初期値が更新されます。")
-
-    with col2:
         selected_mood = st.selectbox(
             "ムード（グループ）を選択",
             mood_options,
@@ -135,7 +111,7 @@ with st.container(border=True):
         )
         st.caption("必要に応じてムードを選ぶと、表示する楽曲を絞り込めます。")
 
-    with col3:
+    with col2:
         min_bpm = int(df["tempo"].min())
         max_bpm = int(df["tempo"].max())
         bpm_range = st.slider(
@@ -149,22 +125,18 @@ with st.container(border=True):
         st.button(
             "選択曲をクリア",
             key="_group_clear_selected_song",
-            help="共有している選択曲を解除し、キーワードとムードを初期状態に戻します。",
+            help="共有している選択曲を解除し、ムードの絞り込みを初期状態に戻します。",
             on_click=clear_group_selection,
         )
 
 # ---------------------------------------------------------
 # 4. 絞り込み処理（フィルタリング）
 # ---------------------------------------------------------
-if exact_selected_track:
+has_selected_song = selected_song is not None
+if has_selected_song:
     filtered_df = get_similar_tracks(df, selected_track_id)
 else:
     filtered_df = df.copy()
-    if keyword:
-        filtered_df = filtered_df[
-            filtered_df[TRACK_COL].astype(str).str.contains(keyword, case=False, na=False, regex=False) |
-            filtered_df[ARTIST_COL].astype(str).str.contains(keyword, case=False, na=False, regex=False)
-        ]
 
 if selected_mood != "すべて表示":
     filtered_df = filtered_df[filtered_df["ムード（グループ）"] == selected_mood]
@@ -173,8 +145,8 @@ filtered_df = filtered_df[
     (filtered_df["tempo"] >= bpm_range[0]) &
     (filtered_df["tempo"] <= bpm_range[1])
 ]
-SEARCH_RESULT_LIMIT = 100
-search_results = filtered_df.head(SEARCH_RESULT_LIMIT)
+DISPLAY_RESULT_LIMIT = 100
+search_results = filtered_df.head(DISPLAY_RESULT_LIMIT)
 
 st.divider()
 
@@ -188,7 +160,7 @@ color_map = {
     "🔥 ロック・エナジー系（激しい・スピード感）": "#EF476F",
 }
 MAP_LIMIT = 5000  # 点が多すぎると表示が重くなるため、地図に出す曲数の上限
-if exact_selected_track:
+if has_selected_song:
     map_df = search_results
 else:
     map_df = filtered_df.sample(n=MAP_LIMIT, random_state=0) if len(filtered_df) > MAP_LIMIT else filtered_df
@@ -220,32 +192,29 @@ if selected_song is not None:
         hovertemplate="%{text}<br>Valence=%{x}<br>Energy=%{y}<extra></extra>",
     )
 st.plotly_chart(fig, width="stretch")
-if exact_selected_track:
-    st.caption(f"選択曲との4つの音響特徴量を標準化し、距離が近い上位{SEARCH_RESULT_LIMIT}曲をマップにも表示しています。基準曲と同じ曲名・アーティストの曲は除外しています。")
+if has_selected_song:
+    st.caption(f"選択曲との4つの音響特徴量を標準化し、距離が近い上位{DISPLAY_RESULT_LIMIT}曲をマップにも表示しています。基準曲と同じ曲名・アーティストの曲は除外しています。")
 elif len(filtered_df) > MAP_LIMIT:
     st.caption(f"該当する{len(filtered_df):,}曲のうち、{MAP_LIMIT:,}曲をランダムに選んで表示しています。")
 if selected_song is not None:
     st.caption("★は「曲の検索・選択」で選んだ曲です。")
 
-result_title = "選択曲に値が近い楽曲" if exact_selected_track else "検索結果"
+result_title = "選択曲に値が近い楽曲" if has_selected_song else "該当する楽曲"
 st.subheader(f"🎶 {result_title}（該当: {len(filtered_df):,}曲）")
-if selected_song is not None:
-    st.text(f"選択中の曲: {selected_song['track_name']} / {selected_song['artists']}")
-    st.caption(f"ムード: {selected_song['ムード（グループ）']}")
-else:
+if selected_song is None:
     st.page_link("pages/曲の検索・選択.py", label="曲を検索・選択してムードマップに表示", icon="🔍")
 display_df = search_results[[TRACK_COL, ARTIST_COL, "ムード（グループ）", "tempo"]].rename(columns={
     TRACK_COL: "曲名",
     ARTIST_COL: "アーティスト",
     "tempo": "BPM"
 })
-if exact_selected_track:
+if has_selected_song:
     display_df["特徴距離"] = search_results["distance"].round(3).to_numpy()
 st.dataframe(display_df, width="stretch", hide_index=True)
-if exact_selected_track and len(filtered_df) > SEARCH_RESULT_LIMIT:
-    st.caption(f"値が近い順に上位{SEARCH_RESULT_LIMIT}曲を表示しています。")
-elif len(filtered_df) > SEARCH_RESULT_LIMIT:
-    st.caption(f"検索結果一覧は先頭{SEARCH_RESULT_LIMIT}曲まで表示しています。条件を追加すると絞り込めます。")
+if has_selected_song and len(filtered_df) > DISPLAY_RESULT_LIMIT:
+    st.caption(f"値が近い順に上位{DISPLAY_RESULT_LIMIT}曲を表示しています。")
+elif len(filtered_df) > DISPLAY_RESULT_LIMIT:
+    st.caption(f"該当曲一覧は先頭{DISPLAY_RESULT_LIMIT}曲まで表示しています。条件を追加すると絞り込めます。")
 
 st.divider()
 

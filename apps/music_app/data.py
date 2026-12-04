@@ -9,9 +9,12 @@ from urllib.request import urlopen
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import streamlit as st
 
-DATASET_URL = "https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset/resolve/main/dataset.csv"
+from music_app.artist_aliases import JAPANESE_ARTIST_ALIASES
+
+DATASET_URL = "https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset/resolve/refs%2Fconvert%2Fparquet/default/train/0000.parquet"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 CORE_FEATURES = ("tempo", "energy", "valence", "danceability")
 FEATURES = (*CORE_FEATURES, "acousticness", "instrumentalness", "speechiness", "duration_min")
@@ -25,7 +28,11 @@ UNITS = {feature: "0〜1" for feature in FEATURES}
 UNITS.update(tempo="BPM", duration_min="分")
 META = ("track_id", "track_name", "artists")
 TUNEBAT_CSV = Path(__file__).with_name("assets") / "tunebat_tracks.csv"
-ARTIST_ALIASES = {"gen hoshino": ("星野源", "ほしのげん"), "mariya takeuchi": ("竹内まりや", "たけうちまりや")}
+# 追加曲のアーティストごとのジャンル（Wikidata のジャンルを114ジャンルに対応させたもの、見つからない場合はアーティスト単位で判断したもの）
+TUNEBAT_GENRES_CSV = Path(__file__).with_name("assets") / "tunebat_artist_genres.csv"
+TUNEBAT_PARQUET = TUNEBAT_CSV.with_suffix(".parquet")
+ARTIST_ALIASES = {"gen hoshino": ("星野源", "ほしのげん"), "mariya takeuchi": ("竹内まりや", "たけうちまりや"),
+                  **JAPANESE_ARTIST_ALIASES}  # 日本のアーティストは漢字・かなでも検索できるようにする
 
 
 @dataclass
@@ -48,6 +55,15 @@ def read_csv_bytes(content: bytes) -> pd.DataFrame:
         return pd.read_csv(BytesIO(content), encoding="cp932", low_memory=False)
 
 
+def read_table_bytes(content: bytes, file_name: str) -> pd.DataFrame:
+    suffix = Path(file_name).suffix.casefold()
+    if suffix == ".parquet":
+        return pd.read_parquet(BytesIO(content))
+    if suffix == ".csv":
+        return read_csv_bytes(content)
+    raise ValueError("CSVまたはParquetファイルを指定してください。")
+
+
 def index_tracks(tracks: pd.DataFrame, genre_rows: pd.DataFrame) -> pd.DataFrame:
     tracks = tracks.copy().reset_index(drop=True)
     genres = genre_rows.groupby("track_id", sort=False).track_genre.agg(lambda values: " / ".join(sorted(set(values))))
@@ -62,7 +78,8 @@ def index_tracks(tracks: pd.DataFrame, genre_rows: pd.DataFrame) -> pd.DataFrame
         tracks["_aliases"] = ""
     aliases = tracks._aliases.fillna("").map(normalize_text)
     japanese = tracks._artist.map(lambda value: " ".join(alias for artist in value.split(";") for alias in ARTIST_ALIASES.get(artist.strip(), ())))
-    tracks["_search"] = tracks._title + " " + tracks._artist + " " + aliases + " " + japanese
+    # 別名も検索語と同じようにそろえる（「Official髭男dism」などを小文字・全角半角の違いなく探せるように）
+    tracks["_search"] = tracks._title + " " + tracks._artist + " " + aliases + " " + japanese.map(normalize_text)
     return tracks
 
 
@@ -70,7 +87,7 @@ def prepare_catalog(raw: pd.DataFrame, source_label="CSV") -> Catalog:
     """genre_rowsは曲×ジャンル、tracksは曲IDごとに1行。元データは変更しない。"""
     missing = sorted(set(META) - set(raw.columns))
     if missing:
-        raise ValueError("CSVに必要な列がありません: " + ", ".join(missing))
+        raise ValueError("楽曲データに必要な列がありません: " + ", ".join(missing))
     df = raw.copy()
     if "track_genre" not in df:
         df["track_genre"] = pd.NA
@@ -112,7 +129,33 @@ def prepare_catalog(raw: pd.DataFrame, source_label="CSV") -> Catalog:
     return Catalog(genre_rows, tracks, available, report)
 
 
-def add_tunebat_tracks(catalog: Catalog, additional: pd.DataFrame) -> Catalog:
+FILLED_FROM_ARTIST = "アーティストから補完"
+ADDED_GENRE_SOURCES = (FILLED_FROM_ARTIST, "Wikidataから付与", "アーティストの調査から付与")
+
+
+def main_artist(artists) -> str:
+    """複数アーティスト（「;」区切り）のうち、先頭の名前をそろえた形で返す。"""
+    return normalize_text(str(artists).split(";")[0])
+
+
+def artist_genres(genre_rows: pd.DataFrame) -> dict[str, str]:
+    """元データで、アーティストごとに曲数が最も多いジャンル（同数ならジャンル名順で先のもの）。"""
+    rows = genre_rows.assign(_main=genre_rows.artists.map(main_artist))
+    counts = rows.groupby(["_main", "track_genre"]).size().reset_index(name="count")
+    best = counts.sort_values(["_main", "count", "track_genre"], ascending=[True, False, True]).drop_duplicates("_main")
+    return dict(zip(best._main, best.track_genre))
+
+
+def load_artist_genre_table(path=None) -> pd.DataFrame | None:
+    path = TUNEBAT_GENRES_CSV if path is None else Path(path)
+    if not path.is_file():
+        return None
+    table = pd.read_csv(path, encoding="utf-8-sig")
+    table["_main"] = table.artist.map(main_artist)
+    return table.drop_duplicates("_main")
+
+
+def add_tunebat_tracks(catalog: Catalog, additional: pd.DataFrame, artist_table: pd.DataFrame | None = None) -> Catalog:
     """同じSpotify IDは統合。既存曲の音響値と既知ジャンルは変更しない。"""
     extra = prepare_catalog(additional, source_label="Tunebat").tracks
     tracks = catalog.tracks.set_index("track_id", drop=False).copy()
@@ -130,11 +173,30 @@ def add_tunebat_tracks(catalog: Catalog, additional: pd.DataFrame) -> Catalog:
     new_tracks = extra.loc[~extra.track_id.isin(overlap)]
     tracks = pd.concat([tracks.reset_index(drop=True), new_tracks], ignore_index=True)
     tracks = index_tracks(tracks, catalog.genre_rows)
+    # ジャンルが無い追加曲は、元データに同じアーティストの曲があれば、そのアーティストに多いジャンルで補う。
+    # 音の特徴からの推測はしない。genre_rows（ジャンル比較の集計）には加えない。
+    tracks["genre_source"] = np.where(tracks.genres.eq("未登録"), "未登録", "データセット")
+    lookup = artist_genres(catalog.genre_rows)
+    main = tracks.artists.map(main_artist)
+    fill = tracks.genres.eq("未登録") & main.isin(lookup)
+    tracks.loc[fill, "genres"] = main[fill].map(lookup)
+    tracks.loc[fill, "genre_source"] = FILLED_FROM_ARTIST
+    # それでも未登録の曲は、アーティストごとのジャンル表（出どころ付き）で付ける
+    table = load_artist_genre_table() if artist_table is None else artist_table
+    looked_up = pd.Series(False, index=tracks.index)
+    if table is not None and len(table):
+        genre_of = dict(zip(table._main, table.genre))
+        source_of = dict(zip(table._main, table.genre_source))
+        looked_up = tracks.genres.eq("未登録") & main.isin(genre_of)
+        tracks.loc[looked_up, "genres"] = main[looked_up].map(genre_of)
+        tracks.loc[looked_up, "genre_source"] = main[looked_up].map(source_of)
     report = dict(catalog.report)
     report.update({
         "元データの楽曲数": len(catalog.tracks), "追加ファイルの曲数": len(extra),
         "既存の楽曲IDと一致": len(overlap), "新規追加曲数": len(new_tracks),
-        "楽曲数": len(tracks), "ジャンル未登録の曲数": int(tracks.genres.eq("未登録").sum()),
+        "楽曲数": len(tracks), "アーティストからジャンルを補完した曲数": int(fill.sum()),
+        "ジャンル表で付けた曲数": int(looked_up.sum()),
+        "ジャンル未登録の曲数": int(tracks.genres.eq("未登録").sum()),
     })
     return Catalog(catalog.genre_rows, tracks, catalog.features, report)
 
@@ -145,7 +207,12 @@ def dataset_source() -> tuple[str, int | None]:
     if configured:
         path = Path(configured).expanduser().resolve()
         return str(path), path.stat().st_mtime_ns
-    for path in (REPOSITORY_ROOT / "data/dataset.csv", REPOSITORY_ROOT / "apps/data/dataset.csv"):
+    for path in (
+        REPOSITORY_ROOT / "data/dataset.parquet",
+        REPOSITORY_ROOT / "apps/data/dataset.parquet",
+        REPOSITORY_ROOT / "data/dataset.csv",
+        REPOSITORY_ROOT / "apps/data/dataset.csv",
+    ):
         if path.is_file():
             return str(path), path.stat().st_mtime_ns
     return DATASET_URL, None
@@ -157,50 +224,63 @@ def load_catalog(source: str, modified: int | None = None, supplement_stamp: int
     if source == DATASET_URL:
         with urlopen(source, timeout=45) as response:
             content = response.read()
+        raw = read_table_bytes(content, "dataset.parquet")
     else:
-        content = Path(source).read_bytes()
-    catalog = prepare_catalog(read_csv_bytes(content), source_label=source_label)
+        source_path = Path(source)
+        raw = read_table_bytes(source_path.read_bytes(), source_path.name)
+    catalog = prepare_catalog(raw, source_label=source_label)
     if supplement_stamp is not None:
-        catalog = add_tunebat_tracks(catalog, read_csv_bytes(TUNEBAT_CSV.read_bytes()))
+        supplement_path = TUNEBAT_PARQUET if TUNEBAT_PARQUET.is_file() else TUNEBAT_CSV
+        supplement = read_table_bytes(supplement_path.read_bytes(), supplement_path.name)
+        catalog = add_tunebat_tracks(catalog, supplement)
     return catalog
 
 
 @st.cache_data(show_spinner=False)
-def load_uploaded_catalog(content: bytes) -> Catalog:
-    return prepare_catalog(read_csv_bytes(content))
+def load_uploaded_catalog(content: bytes, file_name: str = "upload.csv") -> Catalog:
+    return prepare_catalog(read_table_bytes(content, file_name))
 
 
 def catalog_for_page() -> Catalog:
-    """各ページで同じデータを取得。公開CSVか手元のCSVを使える。"""
+    """各ページで同じデータを取得。公開データか手元のCSV・Parquetを使える。"""
+    if "catalog_upload_bytes" not in st.session_state and "catalog_csv_bytes" in st.session_state:
+        st.session_state["catalog_upload_bytes"] = st.session_state.pop("catalog_csv_bytes")
+        st.session_state["catalog_upload_name"] = "upload.csv"
     with st.sidebar.expander("データの設定"):
         upload_version = st.session_state.get("catalog_upload_version", 0)
-        uploaded = st.file_uploader("別の楽曲CSVを使う", type=["csv"], key=f"_catalog_upload_{upload_version}")
+        uploaded = st.file_uploader("別の楽曲ファイルを使う", type=["csv", "parquet"], key=f"_catalog_upload_{upload_version}")
         if uploaded is not None:
-            st.session_state["catalog_csv_bytes"] = uploaded.getvalue()
-        if st.session_state.get("catalog_csv_bytes") is not None:
-            st.caption("アップロードしたCSVを使用中")
+            st.session_state["catalog_upload_bytes"] = uploaded.getvalue()
+            st.session_state["catalog_upload_name"] = uploaded.name
+        if st.session_state.get("catalog_upload_bytes") is not None:
+            st.caption("アップロードしたデータを使用中")
             if st.button("標準データに戻す", key="_catalog_reset"):
-                st.session_state.pop("catalog_csv_bytes", None)
+                st.session_state.pop("catalog_upload_bytes", None)
+                st.session_state.pop("catalog_upload_name", None)
                 st.session_state["catalog_upload_version"] = upload_version + 1
                 st.rerun()
         elif os.environ.get("SPOTIFY_DATASET_PATH"):
-            st.caption("環境変数で指定したCSVを使用中")
+            st.caption("環境変数で指定したデータを使用中")
         else:
             st.caption("標準データ：Spotify Tracks Dataset ＋ Tunebat追加曲")
     try:
         with st.spinner("楽曲データを読み込んでいます…"):
-            if st.session_state.get("catalog_csv_bytes") is not None:
-                catalog = load_uploaded_catalog(st.session_state["catalog_csv_bytes"])
+            if st.session_state.get("catalog_upload_bytes") is not None:
+                catalog = load_uploaded_catalog(
+                    st.session_state["catalog_upload_bytes"],
+                    st.session_state.get("catalog_upload_name", "upload.csv"),
+                )
             else:
-                stamp = TUNEBAT_CSV.stat().st_mtime_ns if TUNEBAT_CSV.is_file() and not os.environ.get("SPOTIFY_DATASET_PATH") else None
-                source_label = "指定したCSV" if os.environ.get("SPOTIFY_DATASET_PATH") else "Spotify Tracks Dataset"
+                supplement_path = TUNEBAT_PARQUET if TUNEBAT_PARQUET.is_file() else TUNEBAT_CSV
+                stamp = supplement_path.stat().st_mtime_ns if supplement_path.is_file() and not os.environ.get("SPOTIFY_DATASET_PATH") else None
+                source_label = "指定したデータ" if os.environ.get("SPOTIFY_DATASET_PATH") else "Spotify Tracks Dataset"
                 catalog = load_catalog(*dataset_source(), supplement_stamp=stamp, source_label=source_label)
-    except (OSError, ValueError, UnicodeError, pd.errors.ParserError) as exc:
-        st.error("楽曲データを読み込めませんでした。ネットワーク接続を確認するか、左の「データの設定」からCSVを選んでください。")
+    except (OSError, ValueError, UnicodeError, pd.errors.ParserError, pa.ArrowException) as exc:
+        st.error("楽曲データを読み込めませんでした。ネットワーク接続を確認するか、左の「データの設定」からCSVまたはParquetを選んでください。")
         with st.expander("エラーの詳細"):
             st.code(f"{type(exc).__name__}: {exc}\n\n{traceback.format_exc()}", language=None)
         st.stop()
     if catalog.tracks.empty:
-        st.warning("利用できる楽曲が0件です。CSVの内容を確認してください。")
+        st.warning("利用できる楽曲が0件です。データの内容を確認してください。")
         st.stop()
     return catalog
