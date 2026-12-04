@@ -258,7 +258,7 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(len(app.selectbox(key="_genre_feature").options), 8)
         self.assertFalse(any("大きな点がある場所ほど" in x.value for x in app.caption))
-        self.assertTrue(any("Comedy" in x.value for x in app.info))
+        self.assertTrue(any("基準曲：Comedy" in x.value for x in app.caption))
         app.button(key="_genre_use_selected").click().run()
         self.assertEqual(app.multiselect(key="genre_choices").value, ["pop", "rock"])
         app.multiselect(key="genre_choices").set_value([]).run()

@@ -1,5 +1,4 @@
 """入江担当：音の特徴からジャンルを見比べ、曲を探す画面。"""
-from html import escape
 from itertools import combinations
 from math import ceil, floor
 
@@ -115,16 +114,6 @@ def comparison_colors(choices: list[str]) -> dict[str, str]:
     return {genre: GENRE_COLORS[genre] if genre in GENRE_COLORS else next(other) for genre in choices}
 
 
-def render_color_key(colors: dict[str, str]):
-    keys = [
-        f'<span style="white-space:nowrap"><span aria-hidden="true" style="color:{color}">●</span> '
-        f'{escape(genre)}</span>'
-        for genre, color in colors.items()
-    ]
-    st.html('<div aria-label="グラフの色" style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem">'
-            + "".join(keys) + "</div>")
-
-
 def comparison_takeaway(typical: pd.Series, feature: str) -> str | None:
     if len(typical) < 2:
         return None
@@ -209,7 +198,7 @@ def render_distribution(rows, colors, feature, song_value):
         })
     chart = {"height": max(200, len(colors) * 56), "layer": layers}
     if song_value is not None:
-        chart["padding"] = {"top": 24, "right": 5, "bottom": 5, "left": 5}
+        chart["padding"] = {"top": 24, "right": 8, "bottom": 8, "left": 8}
     st.vega_lite_chart(points.loc[points["count"].gt(0)], chart, width="stretch")
 
 
@@ -223,7 +212,7 @@ def song_position(values: pd.Series, value: float, feature: str) -> str:
     return f"このジャンルでは、これより値が小さい曲と大きい曲が同じ数です（各{lower:,}曲）。"
 
 
-def render_details(catalog, choices, feature):
+def render_details(catalog, choices, feature, explore, song_value):
     details = st.expander("詳しいデータを見る", key="_genre_details", on_change="rerun")
     if not details.open:
         return
@@ -235,7 +224,10 @@ def render_details(catalog, choices, feature):
         takeaway = comparison_takeaway(current.set_index("track_genre")["median"].dropna(), feature)
         if takeaway:
             st.markdown(takeaway)
-        st.caption("点が大きいほど、その目盛り付近の値を持つ曲の割合が高くなります。")
+        if song_value is not None:
+            values = rows.loc[rows.track_genre.eq(explore), feature].dropna()
+            if not values.empty:
+                st.markdown(f"**{explore}**　{song_position(values, song_value, feature)}")
         if UNITS[feature] == "0〜1":
             st.caption("グラフでは0〜1の指標を0〜100%で表示しています。表とCSVでは0〜1の値を使います。")
         st.caption("中央値は曲を値順に並べたときの真ん中の値です。IQRは真ん中50%の幅です。")
@@ -252,7 +244,6 @@ def render_details(catalog, choices, feature):
         with table_export:
             st.download_button("表示中の表をCSVで保存", table.to_csv(index=False).encode("utf-8-sig"),
                                "genre_statistics.csv", "text/csv", key="_genre_download", width="stretch")
-            st.caption("表に出ているジャンルと特徴を保存します。")
         if len(choices) > 1:
             pairs = pairwise_statistics(summary, choices)
             with pairs_export:
@@ -264,7 +255,6 @@ def render_details(catalog, choices, feature):
 
 def render_genre_comparison(catalog: Catalog):
     st.title("ジャンル比較")
-    st.caption("どんな音が多いかを見比べて、気になるジャンルの曲を探そう。")
     genres = sorted(catalog.genre_rows.track_genre.unique())
     if not genres:
         st.info("このデータにはジャンル情報がありません。標準データに戻すと比較できます。")
@@ -274,8 +264,13 @@ def render_genre_comparison(catalog: Catalog):
         return
 
     song = selected_track(catalog.tracks)
+    search_page = "pages/曲の検索・選択.py"
+    with st.container(horizontal=True, vertical_alignment="center", gap="xsmall"):
+        reference = f"{song['track_name']} / {song['artists']}" if song else "未選択"
+        st.caption(f"基準曲：{reference}", width="content")
+        st.page_link(search_page, label="選び直す" if song else "曲の検索画面で選ぶ")
+
     if song:
-        st.info(f"選択中の曲　{song['track_name']} / {song['artists']}")
         own_genres = catalog.genre_rows.loc[
             catalog.genre_rows.track_id.eq(song["track_id"]), "track_genre"
         ].unique().tolist()
@@ -286,18 +281,15 @@ def render_genre_comparison(catalog: Catalog):
                    "Wikidataから付与": "Wikidata のアーティスト情報から付けたもの"}.get(song["genre_source"], "アーティスト単位で判断して付けたもの")
             st.caption(f"この曲のジャンル「{song['genres']}」は、{how}です（ジャンル比較の集計には含めていません）。")
         if own_genres:
-            if st.button("この曲が入っているジャンルを比べる", key="_genre_use_selected"):
+            if st.button("この曲が入っているジャンルを比べる", key="_genre_use_selected", type="tertiary"):
                 st.session_state["genre_choices"] = own_genres[:12]
         else:
-            st.caption("ジャンルは未登録ですが、音の特徴はグラフで比べられます。")
-    else:
-        if st.button("曲の検索画面で基準曲を選ぶ", icon=":material/arrow_forward:"):
-            st.switch_page("pages/曲の検索・選択.py")
+            st.caption("基準曲のジャンルは未登録です。")
 
     defaults = [genre for genre in DEFAULT_GENRES if genre in genres] or genres[:3]
     previous = st.session_state.get("genre_choices", defaults)
     st.session_state["genre_choices"] = [genre for genre in previous if genre in genres][:12]
-    left, right = st.columns([3, 2])
+    left, right = st.columns([3, 2], gap="small")
     with left:
         choices = st.multiselect("比べたいジャンル", genres, key="genre_choices", max_selections=12)
     with right:
@@ -307,7 +299,6 @@ def render_genre_comparison(catalog: Catalog):
         return
 
     colors = comparison_colors(choices)
-    render_color_key(colors)
     rows = catalog.genre_rows.loc[catalog.genre_rows.track_genre.isin(choices),
                                   ["track_genre", feature]].dropna(subset=[feature])
     song_value = song.get(feature) if song else None
@@ -323,18 +314,14 @@ def render_genre_comparison(catalog: Catalog):
             if missing:
                 st.caption("この特徴のデータがないジャンル：" + "、".join(missing))
 
-    picker, action = st.columns([3, 2], vertical_alignment="bottom")
+    picker, action = st.columns([3, 2], gap="small", vertical_alignment="bottom")
     with picker:
-        explore = st.selectbox("気になるジャンル", choices, key="_genre_explore")
+        explore = st.selectbox("曲を探したいジャンル", choices, key="_genre_explore")
     with action:
-        open_tracks = st.button(f"{explore} の曲一覧を開く", key="_genre_open_tracks", type="primary",
+        open_tracks = st.button(f"{explore} の曲を検索", key="_genre_open_tracks", type="primary",
                                 icon=":material/arrow_forward:", icon_position="right", width="stretch")
     if open_tracks:
         st.session_state["pending_search_genre"] = explore
-        st.switch_page("pages/曲の検索・選択.py")
-    st.caption("曲の検索画面に移動し、選んだジャンルの曲を表示します。")
-    explore_values = rows.loc[rows.track_genre.eq(explore), feature]
-    if song_value is not None and not explore_values.empty:
-        st.write(song_position(explore_values, song_value, feature))
+        st.switch_page(search_page)
 
-    render_details(catalog, choices, feature)
+    render_details(catalog, choices, feature, explore, song_value)
