@@ -38,6 +38,7 @@ from music_app.data import ADDED_GENRE_SOURCES, FILLED_FROM_ARTIST, Catalog, app
 TUNEBAT_URL = "https://tunebat.com/"
 PASTED_SOURCE = "Tunebat（貼り付け）"
 STATE_KEY = "user_added_tracks"
+MAX_PASTE_CHARS = 20000  # Tunebat の曲ページは数千文字。これより多いと動作が重くなるので上限を付ける
 
 # 項目名（英語のほか、ブラウザの自動翻訳でよく出る日本語も受け付ける）
 LABELS = {
@@ -89,6 +90,9 @@ def parse_tunebat_text(text: str, url: str = "") -> dict:
     """貼り付けた文章から1曲分の情報を読み取る。読み取れないときは、理由を書いた ValueError を出す。"""
     lines = [line.strip() for line in str(text or "").replace(" ", " ").splitlines()]
     lines = [line for line in lines if line]
+    # おすすめ曲の一覧より下は読まないので、先に切り捨てる（長い文章でも処理が重くならないように）
+    stop = next((i for i, line in enumerate(lines) if any(line.lower().startswith(w) for w in STOP_WORDS)), None)
+    lines = lines if stop is None else lines[:stop]
     if not lines:
         raise ValueError("貼り付けた文章が空です。Tunebat の曲ページをコピーしてから貼り付けてください。")
     # 最初の「Key」の直前の行がキー、その2行上がアーティスト、1行上が曲名
@@ -188,6 +192,30 @@ def add_user_tracks(catalog: Catalog, rows: list[dict]) -> Catalog:
     return Catalog(catalog.genre_rows, tracks, catalog.features, report)
 
 
+def added_tracks_json(rows: list[dict]) -> str:
+    """追加した曲をファイルに保存するための文章（JSON）。空の値は null にする。"""
+    import json
+
+    def clean(value):
+        if hasattr(value, "item"):
+            value = value.item()
+        return None if isinstance(value, float) and value != value else value
+    return json.dumps([{key: clean(value) for key, value in row.items()} for row in rows], ensure_ascii=False)
+
+
+def load_added_tracks(content: bytes | str) -> list[dict]:
+    """保存した追加曲のファイルを読み込む。形が違うときは ValueError。"""
+    import json
+    try:
+        rows = json.loads(content)
+    except (ValueError, TypeError) as error:
+        raise ValueError("追加した曲のファイルを読み込めませんでした。このサイトで保存したファイルを選んでください。") from error
+    need = {"track_id", "track_name", "artists", "tempo", "popularity", "energy", "danceability", "valence"}
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and need <= set(r) for r in rows):
+        raise ValueError("追加した曲のファイルを読み込めませんでした。このサイトで保存したファイルを選んでください。")
+    return rows
+
+
 def _label_value(value, unit="") -> str:
     return "—" if value is None or pd.isna(value) else f"{value:g}{unit}"
 
@@ -203,7 +231,9 @@ def render_paste_box(catalog: Catalog, key: str = "_paste", compact: bool = Fals
         st.page_link("pages/似ている楽曲.py", label="似ている楽曲を見る", icon=":material/headphones:")
         st.page_link("pages/似ている曲の人気度.py", label="似ている曲との人気度比較", icon=":material/compare_arrows:")
     text = st.text_area("Tunebat の曲ページをコピーして、ここに貼り付け", key=f"{key}_text", height=90 if compact else 160,
-                        placeholder="ここをクリックして Ctrl+V（Mac は ⌘+V）で貼り付け")
+                        placeholder="ここをクリックして Ctrl+V（Mac は ⌘+V）で貼り付け", max_chars=MAX_PASTE_CHARS)
+    if len(text or "") >= MAX_PASTE_CHARS:
+        st.warning(f"貼り付けた文章が長すぎるため、{MAX_PASTE_CHARS:,}文字までで切りました。曲の情報は先頭にあるので、このまま「読み取る」を押してください。")
     if st.button("読み取る", key=f"{key}_read", icon=":material/content_paste_search:", type="primary", width="stretch"):
         st.session_state.pop(f"{key}_error", None)
         st.session_state.pop(f"{key}_row", None)
@@ -246,4 +276,5 @@ def render_paste_box(catalog: Catalog, key: str = "_paste", compact: bool = Fals
             st.session_state.pop(f"{key}_row", None)
             st.session_state[f"{key}_done"] = row["track_name"]
             st.rerun()
-    st.caption("追加した曲は、このブラウザでサイトを開いている間だけ使えます（ページを再読み込みすると消えます）。")
+    st.caption("追加した曲は、このブラウザでサイトを開いている間だけ使えます（ページを再読み込みすると消えます）。"
+               "残したいときは、「曲を追加する」ページで保存できます。")
