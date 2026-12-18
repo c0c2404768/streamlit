@@ -108,9 +108,9 @@ def get_similar_tracks(tracks: pd.DataFrame, track_id: str) -> pd.DataFrame:
 
 MOOD_MAP_LIMIT_PER_GROUP = 25
 MOOD_COLORS = {
-    "☀️ ポップ・ハッピー系（明るい・気分が上がる）": "#FACC15",
-    "🌙 バラード・チル系（静か・落ち着き）": "#38BDF8",
-    "🔥 ロック・エナジー系（激しい・スピード感）": "#FB7185",
+    "ポップ・ハッピー系（明るい・気分が上がる）": "#FACC15",
+    "バラード・チル系（静か・落ち着き）": "#38BDF8",
+    "ロック・エナジー系（激しい・スピード感）": "#FB7185",
 }
 
 
@@ -258,11 +258,6 @@ st.divider()
 # 5. 楽曲ムードマップ（散布図）と検索結果の表示
 # ---------------------------------------------------------
 st.subheader("楽曲ムードマップ（Valence × Energy）")
-color_map = {
-    "ポップ・ハッピー系（明るい・気分が上がる）": "#FFD166",
-    "バラード・チル系（静か・落ち着き）": "#4EA8DE",
-    "ロック・エナジー系（激しい・スピード感）": "#EF476F",
-}
 map_df = select_mood_map_tracks(
     filtered_df,
     rank_by_distance=has_selected_song,
