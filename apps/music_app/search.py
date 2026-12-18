@@ -155,12 +155,6 @@ def render_search(catalog: Catalog):
     order = right.selectbox("表示順", ["一致順", "人気度順", "曲名順"], key="_search_order", on_change=reset_page)
     st.session_state["search_genre"] = genre
     candidates = tracks_in_region(tracks_in_genre(catalog, None if genre == ALL_GENRES else genre), region)
-    if catalog.tracks.data_sources.str.contains("Tunebat", regex=False, na=False).any():
-        only_added = st.checkbox("追加したTunebatの曲だけ表示", key="_search_only_added", on_change=reset_page)
-        if only_added:
-            candidates = candidates.loc[candidates.data_sources.str.contains("Tunebat", regex=False, na=False)]
-            st.caption("追加曲のジャンルはアーティスト単位で付けています（元データの同じアーティスト → Wikidata → アーティスト単位の判断の順）。"
-                       "ジャンル比較の集計には含めていません。")
     results = search_tracks(candidates, query, order)
     count, source = st.columns([4,1], vertical_alignment="center")
     count.markdown(f"検索結果 **{len(results):,}曲** ／ 全{len(catalog.tracks):,}曲")
