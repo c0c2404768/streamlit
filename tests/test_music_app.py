@@ -427,6 +427,26 @@ class PageTests(unittest.TestCase):
         self.assertLessEqual(sum(counts.values()), 75)
         self.assertEqual(len(selected_points), 1)
         self.assertEqual(selected_points[0][0], COMEDY)
+        expected_colors = {
+            "☀️ ポップ・ハッピー系（明るい・気分が上がる）": "#FACC15",
+            "🌙 バラード・チル系（静か・落ち着き）": "#38BDF8",
+            "🔥 ロック・エナジー系（激しい・スピード感）": "#FB7185",
+        }
+        for trace in figure["data"]:
+            if trace["name"] == "選択中の曲":
+                marker = trace["marker"]
+                self.assertEqual(marker["color"], "#FFFFFF")
+                self.assertEqual(marker["line"]["color"], "#111827")
+                self.assertGreater(marker["size"], 9)
+                continue
+            marker = trace["marker"]
+            self.assertEqual(marker["color"], expected_colors[trace["name"]])
+            self.assertEqual(marker["opacity"], 0.82)
+            self.assertEqual(marker["line"]["color"], "rgba(255,255,255,0.35)")
+            self.assertEqual(marker["line"]["width"], 1)
+        self.assertEqual(figure["layout"]["paper_bgcolor"], "#0E1117")
+        self.assertEqual(figure["layout"]["plot_bgcolor"], "#0E1117")
+        self.assertIn("gridcolor", figure["layout"]["xaxis"])
         hovertemplate = next(trace["hovertemplate"] for trace in figure["data"])
         for detail in ("ムードグループ", "Valence", "Energy", "BPM", "Danceability", ".3f", ".1f"):
             self.assertIn(detail, hovertemplate)
