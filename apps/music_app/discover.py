@@ -1,4 +1,5 @@
 from base64 import b64encode
+from html import escape
 
 import streamlit as st
 from music_app.artwork import artwork, tile, byline
@@ -59,9 +60,13 @@ def launch(catalog):
     songs, personal = recommendations(catalog)
     if not songs.empty:
         title = "あなたへのおすすめ" if personal else "人気の曲から探す"
-        st.html(f'<div class="section-title">{title}{byline()}</div>')
+        hint = ""
         if personal:
-            st.caption(f"「{reason(history_entries())}」など、最近の検索履歴から選んでいます。横にスクロールすると{len(songs)}曲見られます。")
+            note = escape(f"「{reason(history_entries())}」など、最近の検索履歴から選んでいます。横にスクロールすると{len(songs)}曲見られます。", quote=True)
+            hint = (f' <span title="{note}" style="display:inline-flex;align-items:center;justify-content:center;'
+                    'width:18px;height:18px;margin-left:8px;border-radius:50%;border:1px solid currentColor;'
+                    'font-size:12px;opacity:.6;cursor:help;vertical-align:middle">?</span>')
+        st.html(f'<div class="section-title"><span>{title}{hint}</span>{byline()}</div>')
         images = artwork(songs.track_id)
         with st.container(key="albums"):
             for rank, (column, (_, song)) in enumerate(zip(st.columns(len(songs)), songs.iterrows()), 1):
