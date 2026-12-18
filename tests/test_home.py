@@ -97,5 +97,15 @@ class HomePageTests(unittest.TestCase):
         self.assertTrue(any("あなたへのおすすめ" in x.value for x in app.html))
         self.assertTrue(any("Hoshino" in x.value and "title=" in x.value for x in app.html))
 
+    def test_similar_page_player_has_no_extra_open_button(self):
+        app = self.app()
+        app.session_state["selected_track_id"] = COMEDY
+        app.run()
+        app.switch_page("pages/似ている楽曲.py").run()
+        self.assertFalse(app.exception)
+        # プレイヤーを押せばSpotifyで開けるので、下の「Spotifyで曲を開く」ボタンは出さない
+        self.assertFalse([b for b in app.get("link_button") if "Spotifyで曲を開く" in b.proto.label])
+        self.assertTrue(app.get("iframe"))  # プレイヤーは出ている
+
 if __name__ == "__main__":
     unittest.main()

@@ -203,8 +203,10 @@ def spotify_embed_url(track_id: str) -> str:
     return f"https://open.spotify.com/embed/track/{track_id}"
 
 
-def render_spotify_player(track_id, track_name, artists):
-    """Spotify埋め込みプレイヤーと、再生できない場合のSpotifyリンクを表示する。"""
+def render_spotify_player(track_id, track_name, artists, height=152):
+    """Spotify埋め込みプレイヤー。プレイヤーを押すとSpotifyで開けるので、別の「開く」ボタンは付けない。
+    楽曲IDがなくて埋め込めないときだけ、Spotifyで曲名を探すボタンを出す。
+    height：152 はジャケット小さめ、352 はジャケットを大きく表示する（Spotifyの埋め込みの標準の高さ）。"""
     track_id = "" if pd.isna(track_id) else str(track_id).strip()
     title = "" if pd.isna(track_name) else str(track_name).strip()
     artist = "" if pd.isna(artists) else str(artists).strip()
@@ -212,15 +214,11 @@ def render_spotify_player(track_id, track_name, artists):
 
     st.caption("試聴ソース：Spotify")
     if is_spotify_id:
-        st.iframe(spotify_embed_url(track_id), height=152)
-        spotify_link = spotify_url(track_id)
-        link_label = "Spotifyで曲を開く"
+        st.iframe(spotify_embed_url(track_id), height=height)
     else:
         st.info("Spotifyの楽曲IDがない、または無効なため、埋め込みプレイヤーを表示できません。")
         query = quote_plus(" ".join(value for value in (title, artist) if value))
-        spotify_link = f"https://open.spotify.com/search/{query}"
-        link_label = "Spotifyで楽曲を検索"
-    st.link_button(link_label, spotify_link)
+        st.link_button("Spotifyで楽曲を検索", f"https://open.spotify.com/search/{query}")
 
 
 def order_results(pool: pd.DataFrame, order: str, top_n: int) -> pd.DataFrame:
@@ -338,6 +336,7 @@ def render_similar(catalog: Catalog):
                             format_func=lambda i: f"{int(result.loc[result.track_id.eq(i), 'rank'].iloc[0])}位 "
                                                   f"{result.loc[result.track_id.eq(i), 'track_name'].iloc[0]}")
         picked_song = result.loc[result.track_id.eq(pick)].iloc[0]
-        render_spotify_player(pick, picked_song.track_name, picked_song.artists)
+        # 空いた場所を使い、試聴する曲はジャケットを大きく表示する（左のグラフとほぼ同じ高さになる）
+        render_spotify_player(pick, picked_song.track_name, picked_song.artists, height=352)
         st.caption("選んだ曲")
         render_spotify_player(base.track_id, base.track_name, base.artists)
