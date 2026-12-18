@@ -6,6 +6,7 @@
 この4つは追加曲（Tunebat）も含めて全曲に値があり、残りの特徴は追加曲の98%で値がないため使わない。
 """
 import base64
+import re
 from html import escape
 
 import numpy as np
@@ -16,6 +17,7 @@ from music_app.data import CORE_FEATURES, REGIONS, Catalog, LABELS, japanese_mas
 from music_app.genre_names import genre_label
 from music_app.search import tracks_in_genre
 from music_app.selection import selected_track
+from music_app.similar import show_player, spotify_search_url, spotify_url
 from music_app.similar import similarity_matrix
 
 RADAR = CORE_FEATURES
@@ -96,6 +98,13 @@ def radar_svg(tracks: pd.DataFrame, song, color: str, base=None, max_width: int 
             f'style="width:100%;max-width:{max_width}px;height:auto;display:block;margin:0 auto">')
 
 
+def listen_url(row) -> str:
+    """Spotify で聴くためのアドレス。貼り付けで追加した曲（Spotify のIDなし）は、曲名での検索ページにする。"""
+    if re.fullmatch(r"[A-Za-z0-9]{22}", str(row["track_id"])):
+        return spotify_url(row["track_id"])
+    return spotify_search_url(f"{row['track_name']} {row['artists']}")
+
+
 def popularity_text(value) -> str:
     return "—" if value is None or pd.isna(value) else f"{int(value)}"
 
@@ -171,6 +180,7 @@ def render_compare(catalog: Catalog):
                     st.html(radar_svg(tracks, row, SIMILAR_COLOR, base=song, max_width=240, small=True))
                     big_number("人気度", popularity_text(row.popularity), SIMILAR_COLOR, "2rem",
                                f"類似度 {row.similarity:.2f}")
+                    st.link_button("聴く", listen_url(row), icon=":material/play_circle:", width="stretch")
             average = similar.popularity.mean()
             gap = "" if pd.isna(average) or pd.isna(song.get("popularity")) else (
                 f"選んだ曲より {abs(song['popularity'] - average):.0f} {'低い' if average < song['popularity'] else '高い'}"
@@ -181,12 +191,19 @@ def render_compare(catalog: Catalog):
             big_number(f"似ている{len(similar)}曲の平均人気度：{where}",
                        "—" if pd.isna(average) else f"{average:.0f}", SIMILAR_COLOR, "4rem", gap)
             st.caption("灰色の点線は選んだ曲の形です。形が重なるほど音が似ています。")
+            st.markdown("##### この画面で試聴する")
+            pick = st.selectbox("試聴する曲", similar.track_id.tolist(), key="_compare_listen",
+                                format_func=lambda i: similar.loc[similar.track_id.eq(i), "track_name"].iloc[0])
+            heard = similar.loc[similar.track_id.eq(pick)].iloc[0]
+            show_player(pick, f"{heard.track_name} {heard.artists}")
 
     with right, st.container(border=True):
         st.markdown("##### あなたが選んだ曲")
         song_header(song)
         st.html(radar_svg(tracks, song, SONG_COLOR))
         big_number("人気度", popularity_text(song.get("popularity")), SONG_COLOR, "4rem")
+        st.link_button("Spotify で聴く", listen_url(song), icon=":material/play_circle:", width="stretch")
+        show_player(song["track_id"], f"{song['track_name']} {song['artists']}")
 
     if not similar.empty:
         text = summary_text(len(similar), song.get("popularity"), similar.popularity.mean())
