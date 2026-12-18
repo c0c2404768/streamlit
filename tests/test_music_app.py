@@ -446,8 +446,8 @@ class PageTests(unittest.TestCase):
             self.assertEqual(marker["opacity"], 0.82)
             self.assertEqual(marker["line"]["color"], "rgba(255,255,255,0.35)")
             self.assertEqual(marker["line"]["width"], 1)
-        self.assertEqual(figure["layout"]["paper_bgcolor"], "#0E1117")
-        self.assertEqual(figure["layout"]["plot_bgcolor"], "#0E1117")
+        self.assertEqual(figure["layout"]["paper_bgcolor"], "#2B2D33")
+        self.assertEqual(figure["layout"]["plot_bgcolor"], "#2B2D33")
         self.assertIn("gridcolor", figure["layout"]["xaxis"])
         hovertemplate = next(trace["hovertemplate"] for trace in figure["data"])
         for detail in ("ムードグループ", "Valence", "Energy", "BPM", "Danceability", ".3f", ".1f"):

@@ -308,8 +308,8 @@ for mood, color in MOOD_COLORS.items():
     ))
 fig.update_layout(
     template="plotly_dark",
-    paper_bgcolor="#0E1117",
-    plot_bgcolor="#0E1117",
+    paper_bgcolor="#2B2D33",
+    plot_bgcolor="#2B2D33",
     font={"color": "#CBD5E1"},
     xaxis={
         "title": {"text": "Valence（明るさ）", "font": {"color": "#E2E8F0"}},
