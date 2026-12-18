@@ -25,6 +25,7 @@ def fixture():
         song("near-jazz", "Near Jazz", "C", "jazz", 118, .58, .69, .64, 20),
         song("mid", "Mid", "D", "jazz", 100, .40, .40, .50, 10),
         song("far", "Far", "E", "metal", 180, .95, .10, .20, 60),
+        song("jp", "日本の曲", "星野源", "j-pop", 110, .50, .55, .55, 50),
     ])
 
 
@@ -52,6 +53,11 @@ class SimilarTests(unittest.TestCase):
         self.assertNotIn("near-pop", other.track_id.tolist())
         self.assertEqual(other.track_id.iloc[0], "near-jazz")
         self.assertTrue(find_similar(self.tracks, self.matrix, "base", max_popularity=0).empty)
+        japan = find_similar(self.tracks, self.matrix, "base", region="japan")
+        self.assertEqual(japan.track_id.tolist(), ["jp"])
+        overseas = find_similar(self.tracks, self.matrix, "base", region="overseas")
+        self.assertNotIn("jp", overseas.track_id.tolist())
+        self.assertIn("near-pop", overseas.track_id.tolist())
         with self.assertRaisesRegex(ValueError, "楽曲ID"):
             find_similar(self.tracks, self.matrix, "missing")
 
