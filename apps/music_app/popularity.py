@@ -3,6 +3,7 @@ import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
+from music_app.tip import tip
 
 from music_app.data import CORE_FEATURES, Catalog, LABELS
 
@@ -109,10 +110,11 @@ def _metric(column, title, value, help_text):
         column.caption(f"説明できる割合 {value ** 2 * 100:.1f}%")
 
 
-def render_popularity(catalog: Catalog):
+def render_popularity(catalog: Catalog, embedded: bool = False):
     tracks, genre_rows = catalog.tracks, catalog.genre_rows
-    st.title("人気度との関係")
-    st.caption("曲の音の特徴と人気度（0〜100、最近よく再生されている曲ほど高い）に関係があるかを調べた結果です。"
+    if not embedded:
+        st.title("人気度との関係")
+    tip("曲の音の特徴と人気度（0〜100、最近よく再生されている曲ほど高い）に関係があるかを調べた結果です。"
                f"曲ごとのデータ {len(tracks):,} 曲を使っています。")
     if tracks["popularity"].notna().sum() < 3:
         st.warning("人気度が入っている曲が少ないため、関係を計算できません。人気度（popularity）の列があるCSVを使ってください。")
@@ -125,7 +127,7 @@ def render_popularity(catalog: Catalog):
     _metric(c2, "音の特徴14項目すべて", summary["all"], "全14項目で人気度を予測したときの重相関係数")
     _metric(c3, "ジャンル", summary["genre"], "ジャンルごとの平均人気度の違いから求めた相関比（ジャンル集計用のデータを使用）")
     if not np.isnan(summary["all_no0"]):
-        st.caption(f"人気度0の曲を除くと、14項目の重相関係数は {summary['all_no0']:.3f}（{summary['all_no0'] ** 2 * 100:.1f}%）。"
+        tip(f"人気度0の曲を除くと、14項目の重相関係数は {summary['all_no0']:.3f}（{summary['all_no0'] ** 2 * 100:.1f}%）。"
                    "0〜1で、1に近いほど関係が強い。（ ）内は人気度のばらつきを説明できる割合。")
 
     st.subheader("② 項目ごとの相関係数")
@@ -143,7 +145,7 @@ def render_popularity(catalog: Catalog):
             tooltip=["項目", alt.Tooltip("相関係数:Q", format="+.3f")],
         )
         st.altair_chart(bars.properties(height=34 * len(order)), width="stretch")
-        st.caption(f"上ほど人気度との関係が強い項目。一番強い「{label(corr.index[0])}」でも相関係数は {corr.iloc[0]:+.3f} で、関係はとても弱い。")
+        tip(f"上ほど人気度との関係が強い項目。一番強い「{label(corr.index[0])}」でも相関係数は {corr.iloc[0]:+.3f} で、関係はとても弱い。")
 
     st.subheader("③ 区間ごとの平均人気度")
     choices = [f for f in BIN_FEATURES if f in tracks]
@@ -156,7 +158,7 @@ def render_popularity(catalog: Catalog):
     else:
         lines = ["全曲", "人気度0を除く"] if show_no0 else ["全曲"]
         st.line_chart(table.set_index("区間の中央")[lines], x_label=label(feature), y_label="平均人気度")
-        st.caption(f"{label(feature)}を10の区間に分け、区間ごとに人気度の平均を出したもの。曲数が{MIN_COUNT}曲より少ない区間は出していない。")
+        tip(f"{label(feature)}を10の区間に分け、区間ごとに人気度の平均を出したもの。曲数が{MIN_COUNT}曲より少ない区間は出していない。")
         with st.expander("数値の表を見る"):
             st.dataframe(table, hide_index=True, width="stretch")
 

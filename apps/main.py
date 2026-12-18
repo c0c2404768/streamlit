@@ -25,8 +25,6 @@ pages = [
     st.Page("pages/ジャンル比較.py", title="ジャンル比較", icon=":material/bar_chart:"),
     st.Page("pages/グループ分け.py", title="グループ分け", icon=":material/scatter_plot:"),
     st.Page("pages/検索履歴.py", title="検索履歴", icon=":material/history:"),
-    # 人気度との関係はホームの「このアプリの根拠」から開く詳細ページなので、左のメニューには出さない
-    st.Page("pages/人気度との関係.py", title="人気度との関係", icon=":material/insights:"),
     # 「調べたい曲がなかった場合は」（サイドバー）と検索で見つからないときのボタンから開く
     st.Page("pages/曲を追加する.py", title="曲を追加する", icon=":material/library_add:"),
 ]

@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import streamlit as st
+from music_app.tip import tip
 
 from music_app.artist_aliases import JAPANESE_ARTIST_ALIASES
 
@@ -369,7 +370,7 @@ def catalog_for_page() -> Catalog:
     from music_app.paste import STATE_KEY, TUNEBAT_URL, add_user_tracks, render_paste_box
     catalog = add_user_tracks(catalog, st.session_state.get(STATE_KEY, []))
     with paste_area:
-        st.caption("Tunebat（曲のテンポや明るさなどを調べられるサイト）で曲のページを開き、"
+        tip("Tunebat（曲のテンポや明るさなどを調べられるサイト）で曲のページを開き、"
                    "Ctrl+A → Ctrl+C でコピーして下に貼り付けると、その曲を追加して調べられます。")
         st.link_button("Tunebat を開く", TUNEBAT_URL, icon=":material/open_in_new:", width="stretch")
         st.page_link("pages/曲を追加する.py", label="やり方を見る（画像つき）", icon=":material/help:")
