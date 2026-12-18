@@ -104,7 +104,6 @@ def render_home(catalog: Catalog, show_title: bool = True):
     with steps[0]:
         st.markdown("**1. 曲を選ぶ**")
         st.caption("曲名やアーティスト名で検索して、基準にする曲を1曲決めます。")
-        search_button("曲の検索・選択へ", key="_home_step_search", primary=False)
     with steps[1]:
         st.markdown("**2. 似ている曲を見る**")
         st.caption("音の特徴が近い順にランキングで表示します。人気度やジャンルで絞り込めます。")
