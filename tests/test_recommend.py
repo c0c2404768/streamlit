@@ -74,6 +74,19 @@ class GenreOrderTests(unittest.TestCase):
         self.assertEqual(cover_key("j-pop"), "cover0")
         self.assertEqual(cover_key("hip-hop"), "genre_hip_hop")
 
+    def test_every_genre_has_its_own_picture(self):
+        from xml.dom.minidom import parseString
+        from urllib.parse import unquote
+        from music_app.genre_art import genre_art
+        from music_app.genre_names import GENRE_JA
+        for genre in [*GENRE_JA, "unknown-genre"]:
+            css = genre_art(genre)
+            url = css.split('url("', 1)[1].split('")', 1)[0]
+            self.assertTrue(url.startswith("data:image/svg+xml,"))
+            self.assertNotIn('"', url)  # CSS の url("...") を壊さない
+            self.assertNotIn("#", url)
+            parseString(unquote(url.split(",", 1)[1]))  # 正しいSVGになっている
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,5 @@
 """ホームの「ジャンルから探す」：すべてのジャンルを、主要なものから順に横に並べる。"""
 import re
-from zlib import crc32
 
 # 最初に見えるように先頭へ並べる主要ジャンル（残りはアルファベット順で後ろに続く）
 MAJOR = ["j-pop", "rock", "pop", "anime", "j-rock", "hip-hop", "k-pop", "jazz", "electronic", "chill",
@@ -38,15 +37,8 @@ def cover_key(genre: str) -> str:
 
 
 def genre_css(genres) -> str:
-    """絵のないジャンルには、名前から決めた色のグラデーションを付ける（同じジャンルはいつも同じ色）。"""
-    rules = []
-    for genre in genres:
-        key = cover_key(genre)
-        if key.startswith("cover"):
-            continue
-        hue = crc32(genre.encode()) % 360
-        rules.append(
-            f'.st-key-{key} button{{background-image:linear-gradient(12deg,#080910c9,transparent 66%),'
-            f'radial-gradient(circle at 82% 28%,hsl({(hue + 40) % 360} 85% 72% / .85) 0 14%,transparent 15%),'
-            f'linear-gradient(115deg,hsl({hue} 55% 22%),hsl({(hue + 30) % 360} 70% 48%))!important}}')
-    return "".join(rules)
+    """絵のないジャンルにも、ジャンルに合った柄の絵を付ける（music_app.genre_art）。"""
+    from music_app.genre_art import genre_art
+    return "".join(f'.st-key-{cover_key(genre)} button{{background-image:linear-gradient(12deg,#080910c9,transparent 66%),'
+                   f'{genre_art(genre)}!important}}'
+                   for genre in genres if not cover_key(genre).startswith("cover"))
