@@ -95,7 +95,7 @@ class HomePageTests(unittest.TestCase):
         app.run()
         self.assertFalse(app.exception)
         self.assertTrue(any("あなたへのおすすめ" in x.value for x in app.html))
-        self.assertTrue(any("Hoshino" in x.value for x in app.caption))
+        self.assertTrue(any("Hoshino" in x.value and "title=" in x.value for x in app.html))
 
 if __name__ == "__main__":
     unittest.main()
