@@ -85,5 +85,17 @@ class HomePageTests(unittest.TestCase):
         self.assertTrue(any("曲の検索・選択" in x.value for x in app.title))
 
 
+    def test_home_lists_every_genre_and_follows_search_history(self):
+        app = self.app().run()
+        self.assertFalse(app.exception)
+        genres = [b for b in app.button if b.key and (b.key.startswith("cover") or b.key.startswith("genre_"))]
+        self.assertEqual([b.label for b in genres], ["Rock", "Pop", "Jazz"])  # 主要ジャンルから順に、データにある全ジャンル
+        self.assertTrue(any("人気の曲から探す" in x.value for x in app.html))
+        app.session_state["search_history"] = [{"kind": "search", "text": "Hoshino", "time": "10:00"}]
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("あなたへのおすすめ" in x.value for x in app.html))
+        self.assertTrue(any("Hoshino" in x.value for x in app.caption))
+
 if __name__ == "__main__":
     unittest.main()
