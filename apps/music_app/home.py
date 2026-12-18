@@ -83,6 +83,8 @@ def render_home(catalog: Catalog, show_title: bool = True):
     render_selected(selected_track(catalog.tracks))
 
     st.subheader("使い方")
+    st.info("例：「夜に駆ける」を検索して選ぶ → 「似ている楽曲」を開く → テンポや明るさが近い曲が順番に出る → "
+            "気になった曲は「試聴」でその場で聴ける。日本の曲だけに絞ることもできます。", icon=":material/lightbulb:")
     steps = st.columns(3)
     with steps[0]:
         st.markdown("**1. 曲を選ぶ**")
@@ -110,5 +112,5 @@ def render_home(catalog: Catalog, show_title: bool = True):
     c2.metric("ジャンルの数", f"{report.get('ジャンル数', 0):,}")
     c3.metric("ジャンル集計用の行数", f"{report.get('ジャンル集計用の行数', len(catalog.genre_rows)):,}")
     st.caption("主な出典：[Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset)"
-               "（Hugging Face、BSDライセンス）。左の「データの設定」から別のCSVも使えます。")
+               "（Hugging Face、BSDライセンス）。左の「調べたい曲がなかった場合は」から、曲の追加や別のCSVの読み込みもできます。")
     st.caption("東京工科大学 社会情報プロジェクト実習II　G1（入江 諒・長島 清華・小林 琉永・及川 拓海）")

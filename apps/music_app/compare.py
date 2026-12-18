@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from music_app.data import CORE_FEATURES, Catalog, LABELS
+from music_app.data import CORE_FEATURES, REGIONS, Catalog, LABELS, japanese_mask
 from music_app.genre_names import genre_label
 from music_app.search import tracks_in_genre
 from music_app.selection import selected_track
@@ -25,8 +25,10 @@ SONG_COLOR, SIMILAR_COLOR = "#C55A11", "#2E7D6B"  # アクセント（選んだ�
 SHORT_LABELS = {"danceability": "ノリ"}  # 小さい図では横幅が足りないので短くする
 
 
-def find_similar_in(catalog: Catalog, track_id: str, genre: str | None = None, n: int = SHOW) -> pd.DataFrame:
+def find_similar_in(catalog: Catalog, track_id: str, genre: str | None = None, n: int = SHOW,
+                    region: str = "all") -> pd.DataFrame:
     """選んだ曲にコサイン類似度が高い順で n 曲。genre を指定すると、そのジャンルの曲だけから選ぶ。
+    region が "japan" なら日本のアーティスト、"overseas" なら海外のアーティストの曲だけから選ぶ。
     選んだ曲そのものと、曲名・アーティストが同じ別バージョンは除く。"""
     tracks = catalog.tracks
     positions = np.flatnonzero(tracks.track_id.to_numpy() == track_id)
@@ -38,6 +40,9 @@ def find_similar_in(catalog: Catalog, track_id: str, genre: str | None = None, n
     keep = ~(tracks._title.eq(base._title) & tracks._artist.eq(base._artist))
     if genre is not None:
         keep &= tracks.index.isin(tracks_in_genre(catalog, genre).index)
+    if region != "all":
+        japan = japanese_mask(tracks)
+        keep &= japan if region == "japan" else ~japan
     candidates = tracks.loc[keep].assign(similarity=scores[keep])
     return (candidates.sort_values(["similarity", "popularity"], ascending=[False, False], kind="stable")
             .drop_duplicates(["_title", "_artist"]).head(n))
@@ -115,9 +120,31 @@ def song_header(song, fixed: bool = False):
             f'{escape(str(song["artists"]))}　／　{escape(str(song["genres"]))}</div></div>')
 
 
+def summary_text(count: int, own, average) -> str:
+    """選んだ曲の人気度を、似た曲の平均人気度と比べた文にする。"""
+    if own is None or pd.isna(own) or pd.isna(average):
+        return ""
+    diff = round(own - average)
+    head = f"似た特徴をもつ{count}曲の平均人気度と比べて、{abs(diff)} の差があります。" if diff else \
+        f"似た特徴をもつ{count}曲の平均人気度とほぼ同じです。"
+    if diff >= 10:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中でもかなり人気のある曲です。"
+    elif diff > 0:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中でも人気のある曲です。"
+    elif diff <= -10:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中では人気度が低いようです。"
+    elif diff < 0:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の人気度と近い値です。"
+    else:
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中でちょうど平均くらいの人気度です。"
+    return head + tail
+
+
 def render_compare(catalog: Catalog):
     st.title("似ている曲との人気度比較")
     st.caption("音が似ている曲どうしでも、人気度は大きく違うことがあります。選んだ曲と、音が近い3曲の人気度を比べます。")
+    st.caption("比べる理由：このアプリは人気度を使わずに音だけで似た曲を探します。その曲が有名か、まだあまり知られていないかを確かめて、"
+               "「知らない曲と出会えるか」の目安にするためのページです。")
     tracks = catalog.tracks
     song = selected_track(tracks)
     if song is None:
@@ -129,12 +156,14 @@ def render_compare(catalog: Catalog):
     left, right = st.columns([3, 2], gap="medium")
     with left, st.container(border=True):
         genres = sorted(catalog.genre_rows.track_genre.unique())
-        picker, _ = st.columns([3, 2])
+        picker, region_picker = st.columns(2)
         genre = picker.selectbox("ジャンル", [ALL_GENRES, *genres], key="_compare_genre", label_visibility="collapsed",
                                  format_func=lambda g: "すべてのジャンル" if g == ALL_GENRES else genre_label(g))
-        similar = find_similar_in(catalog, song["track_id"], None if genre == ALL_GENRES else genre)
+        region = region_picker.selectbox("アーティスト", list(REGIONS), key="_compare_region", label_visibility="collapsed",
+                                         format_func=REGIONS.get)
+        similar = find_similar_in(catalog, song["track_id"], None if genre == ALL_GENRES else genre, region=region)
         if similar.empty:
-            st.info("このジャンルには比べられる曲がありません。別のジャンルを選んでください。")
+            st.info("この条件には比べられる曲がありません。ジャンルかアーティストの条件を変えてください。")
         else:
             for column, (_, row) in zip(st.columns(SHOW), similar.iterrows()):
                 with column, st.container(border=True):
@@ -147,6 +176,8 @@ def render_compare(catalog: Catalog):
                 f"選んだ曲より {abs(song['popularity'] - average):.0f} {'低い' if average < song['popularity'] else '高い'}"
                 if round(abs(song["popularity"] - average)) else "選んだ曲とほぼ同じ")
             where = "すべてのジャンル" if genre == ALL_GENRES else genre_label(genre)
+            if region != "all":
+                where += "・" + REGIONS[region]
             big_number(f"似ている{len(similar)}曲の平均人気度：{where}",
                        "—" if pd.isna(average) else f"{average:.0f}", SIMILAR_COLOR, "4rem", gap)
             st.caption("灰色の点線は選んだ曲の形です。形が重なるほど音が似ています。")
@@ -157,6 +188,7 @@ def render_compare(catalog: Catalog):
         st.html(radar_svg(tracks, song, SONG_COLOR))
         big_number("人気度", popularity_text(song.get("popularity")), SONG_COLOR, "4rem")
 
-    if not similar.empty and similar.popularity.notna().sum() >= 2:
-        spread = similar.popularity.max() - similar.popularity.min()
-        st.info(f"音がよく似た{len(similar)}曲でも、人気度には最大 {spread:.0f} の差があります。")
+    if not similar.empty:
+        text = summary_text(len(similar), song.get("popularity"), similar.popularity.mean())
+        if text:
+            st.info(text)

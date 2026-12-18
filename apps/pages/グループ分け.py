@@ -19,7 +19,7 @@ st.set_page_config(
 def clear_group_selection():
     clear_selection()
     st.session_state["_group_filter_source_track_id"] = None
-    st.session_state["_group_mood_filter"] = "すべて表示"
+    st.session_state["_group_mood_filter_all"] = "すべて表示"
     st.session_state["_group_play_track_id"] = None
 
 
@@ -72,15 +72,24 @@ def get_similar_tracks(tracks: pd.DataFrame, track_id: str) -> pd.DataFrame:
     )
 
 
-def limit_map_tracks(tracks: pd.DataFrame, per_mood_limit: int, reserved_mood=None,
-                     sample: bool = False) -> pd.DataFrame:
-    groups = []
-    for mood, group in tracks.groupby("ムード（グループ）", sort=False):
-        limit = per_mood_limit - int(mood == reserved_mood)
-        if len(group) > limit:
-            group = group.sample(n=limit, random_state=0) if sample else group.head(limit)
-        groups.append(group)
-    return pd.concat(groups) if groups else tracks.iloc[0:0].copy()
+MOOD_MAP_LIMIT_PER_GROUP = 25
+
+
+def select_mood_map_tracks(tracks: pd.DataFrame, rank_by_distance: bool) -> pd.DataFrame:
+    mood_map_groups = []
+    for _, mood_tracks in tracks.groupby("ムード（グループ）", sort=False):
+        if rank_by_distance:
+            mood_map_groups.append(
+                mood_tracks.nsmallest(MOOD_MAP_LIMIT_PER_GROUP, "distance")
+            )
+        else:
+            mood_map_groups.append(
+                mood_tracks.sample(
+                    n=min(len(mood_tracks), MOOD_MAP_LIMIT_PER_GROUP),
+                    random_state=0,
+                )
+            )
+    return pd.concat(mood_map_groups) if mood_map_groups else tracks.copy()
 
 
 def plotly_selected_track_id(event):
@@ -131,9 +140,13 @@ with st.container(border=True):
         "🌙 バラード・チル系（静か・落ち着き）",
         "🔥 ロック・エナジー系（激しい・スピード感）"
     ]
-    mood_filter_key = "_group_mood_filter"
+    mood_filter_key = "_group_mood_filter_all"
     source_track_key = "_group_filter_source_track_id"
-    if source_track_key not in st.session_state or st.session_state[source_track_key] != selected_track_id:
+    if (
+        source_track_key not in st.session_state
+        or st.session_state[source_track_key] != selected_track_id
+        or mood_filter_key not in st.session_state
+    ):
         st.session_state[source_track_key] = selected_track_id
         st.session_state[mood_filter_key] = mood_options[0]
     else:
@@ -146,7 +159,7 @@ with st.container(border=True):
             mood_options,
             key=mood_filter_key
         )
-        st.caption("必要に応じてムードを選ぶと、表示する楽曲を絞り込めます。")
+        st.caption("初期状態はすべて表示です。必要に応じてムードを選んで絞り込めます。")
 
     with col2:
         min_bpm = int(df["tempo"].min())
@@ -196,21 +209,19 @@ color_map = {
     "🌙 バラード・チル系（静か・落ち着き）": "#4EA8DE",
     "🔥 ロック・エナジー系（激しい・スピード感）": "#EF476F",
 }
-MAP_PER_MOOD_LIMIT = 25
-map_source = search_results if has_selected_song else filtered_df
-reserved_mood = selected_song["ムード（グループ）"] if selected_song is not None else None
-map_df = limit_map_tracks(
-    map_source,
-    MAP_PER_MOOD_LIMIT,
-    reserved_mood=reserved_mood,
-    sample=not has_selected_song,
-)
+MAP_LIMIT = 5000  # 点が多すぎると表示が重くなるため、地図に出す曲数の上限
+if selected_mood == "すべて表示":
+    map_df = select_mood_map_tracks(filtered_df, rank_by_distance=has_selected_song)
+elif has_selected_song:
+    map_df = search_results
+else:
+    map_df = filtered_df.sample(n=MAP_LIMIT, random_state=0) if len(filtered_df) > MAP_LIMIT else filtered_df
 hovertemplate = (
-    "<b>%{customdata[1]}</b> / %{customdata[2]}<br>"
+    "<b>%{customdata[1]}</b> / %{customdata[4]}<br>"
     "ムードグループ: %{customdata[3]}<br>"
-    "Valence（明るさ）: %{customdata[4]:.3f}<br>"
-    "Energy（激しさ）: %{customdata[5]:.3f}<br>"
-    "BPM（tempo）: %{customdata[6]:.1f}<br>"
+    "Valence（明るさ）: %{customdata[5]:.3f}<br>"
+    "Energy（激しさ）: %{customdata[6]:.3f}<br>"
+    "BPM（tempo）: %{customdata[2]:.1f}<br>"
     "Danceability: %{customdata[7]:.3f}<br>"
     "%{customdata[8]}<extra></extra>"
 )
@@ -223,11 +234,11 @@ for mood, color in color_map.items():
         [
             str(row["track_id"]),
             str(row[TRACK_COL]),
-            str(row[ARTIST_COL]),
+            row["tempo"],
             mood,
+            str(row[ARTIST_COL]),
             row["valence"],
             row["energy"],
-            row["tempo"],
             row["danceability"],
             "通常の曲",
         ]
@@ -253,11 +264,11 @@ if selected_song is not None:
     selected_customdata = [[
         str(selected_song["track_id"]),
         str(selected_song[TRACK_COL]),
-        str(selected_song[ARTIST_COL]),
+        selected_song["tempo"],
         selected_song["ムード（グループ）"],
+        str(selected_song[ARTIST_COL]),
         selected_song["valence"],
         selected_song["energy"],
-        selected_song["tempo"],
         selected_song["danceability"],
         "★ 曲の検索・選択で選択中",
     ]]
@@ -302,10 +313,25 @@ else:
     st.write(f"ムードグループ：{play_track['ムード（グループ）']}")
     render_spotify_player(play_track["track_id"], play_track[TRACK_COL], play_track[ARTIST_COL])
 
-if has_selected_song:
-    st.caption(f"選択曲との4つの音響特徴量を標準化し、距離が近い上位{DISPLAY_RESULT_LIMIT}曲から各ムード最大{MAP_PER_MOOD_LIMIT}曲（★を含め最大75曲）をマップに表示しています。基準曲と同じ曲名・アーティストの曲は除外しています。")
-elif len(filtered_df) > len(map_df):
-    st.caption(f"該当する{len(filtered_df):,}曲から各ムード最大{MAP_PER_MOOD_LIMIT}曲（合計最大75曲）をランダムに選んで表示しています。")
+if has_selected_song and selected_mood == "すべて表示":
+    st.caption(
+        f"BPM範囲に合う楽曲から、選択曲との4特徴量の標準化距離が近い順に、"
+        f"各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲（合計最大75曲）を表示しています。"
+    )
+elif selected_mood == "すべて表示":
+    st.caption(
+        f"BPM範囲に合う楽曲から、各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲"
+        "（合計最大75曲）を表示しています。"
+    )
+elif has_selected_song:
+    st.caption(
+        f"選択したムードとBPM範囲に合う楽曲から、選択曲との距離が近い順に"
+        f"上位{DISPLAY_RESULT_LIMIT}曲を表示しています。"
+    )
+elif len(filtered_df) > MAP_LIMIT:
+    st.caption(f"該当する{len(filtered_df):,}曲のうち、{MAP_LIMIT:,}曲をランダムに選んで表示しています。")
+elif selected_mood != "すべて表示":
+    st.caption("選択したムードとBPM範囲に合う楽曲を表示しています。")
 if selected_song is not None:
     st.caption("★は「曲の検索・選択」で選んだ曲です。")
 

@@ -63,14 +63,18 @@ class HomePageTests(unittest.TestCase):
         app.run()
         app.switch_page("pages/似ている楽曲.py").run()
         self.assertFalse(app.exception)
-        self.assertEqual(app.sidebar.radio(key="_filter_method").value, "コサイン類似度")
-        app.sidebar.radio(key="_filter_method").set_value("ユークリッド距離").run()
+        self.assertEqual(app.radio(key="_filter_method").value, "コサイン類似度")
+        app.radio(key="_filter_method").set_value("ユークリッド距離").run()
         self.assertFalse(app.exception)
-        self.assertTrue(any("0に近いほど似ています" in x.value for x in app.caption))
-        app.sidebar.slider(key="_filter_pop_max").set_value(0).run()
+        app.slider(key="_filter_pop_max").set_value(0).run()
         self.assertFalse(app.exception)
         self.assertTrue(any("条件：人気度0以下" in x.value for x in app.caption))
-        self.assertTrue(app.dataframe[0].value["popularity"].le(0).all())
+        self.assertTrue(app.table[0].value["人気度"].astype(int).le(0).all())
+        app.slider(key="_filter_pop_max").set_value(100).run()
+        app.selectbox(key="_filter_region").set_value("japan").run()
+        self.assertFalse(app.exception)
+        # テスト用データには日本の曲がないので、条件に合う曲がないと案内される
+        self.assertTrue(any("アーティストの条件" in x.value for x in app.warning))
 
     def test_grouping_page_uses_shared_data(self):
         app = self.app().run()

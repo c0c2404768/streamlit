@@ -1,12 +1,14 @@
 """及川担当：似ている楽曲の計算・表示、比較グラフ、試聴リンク。"""
-from urllib.parse import quote_plus
+import re
+from urllib.parse import quote, quote_plus
 
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 from music_app.data import CORE_FEATURES, FEATURES as ALL_FEATURES, Catalog, LABELS
-from music_app.filters import describe_filters, render_filters, show_no_result
+from music_app.filters import describe_filters, region_keep, render_filters, show_no_result
 from music_app.selection import selected_track
 
 FEATURES = CORE_FEATURES  # テンポ・力強さ・明るさ・ノリの良さ（班で共通の4特徴）
@@ -31,7 +33,7 @@ def similarity_matrix(tracks: pd.DataFrame) -> np.ndarray:
 
 
 def find_similar(tracks: pd.DataFrame, matrix: np.ndarray, track_id: str, top_n=10,
-                 max_popularity=None, other_genre=False, method="cos") -> pd.DataFrame:
+                 max_popularity=None, other_genre=False, method="cos", region="all") -> pd.DataFrame:
     """選んだ曲に似ている順で top_n 曲を返す。
     method="cos"：matrix はL2正規化した行列で、コサイン類似度（similarity）が高い順。
     method="euc"：matrix は標準化した行列で、ユークリッド距離（distance）が小さい順。"""
@@ -49,6 +51,8 @@ def find_similar(tracks: pd.DataFrame, matrix: np.ndarray, track_id: str, top_n=
     result = result.loc[~same_song]
     if max_popularity is not None:
         result = result.loc[result.popularity.le(max_popularity)]
+    if region != "all":
+        result = result.loc[region_keep(result, region)]
     if other_genre:
         own = set(str(base.genres).split(" / "))
         result = result.loc[[not (set(str(g).split(" / ")) & own) for g in result.genres]]
@@ -126,7 +130,7 @@ def radar_spec(points: pd.DataFrame, names: list[str], features=FEATURES) -> dic
         "mark": {"type": "text", "fontSize": 12, "align": align, "baseline": "middle"},
         "encoding": {**xy, "text": {"field": "label"}}}
     return {
-        "height": 460,
+        "height": 560,
         "padding": {"top": 10, "bottom": 10, "left": 10, "right": 10},
         "layer": [
             {"data": {"values": grid}, "mark": {"type": "line", "color": "#D9D9D9", "strokeWidth": 1},
@@ -151,6 +155,20 @@ def radar_spec(points: pd.DataFrame, names: list[str], features=FEATURES) -> dic
 
 def spotify_url(track_id: str) -> str:
     return f"https://open.spotify.com/track/{track_id}"
+
+
+def spotify_search_url(query: str) -> str:
+    return "https://open.spotify.com/search/" + quote(query, safe="")
+
+
+def show_player(track_id: str, query: str = ""):
+    """Spotify の試聴プレーヤー。貼り付けで追加した曲で Spotify のIDがないときは、Spotify で曲名を探すリンクを出す。"""
+    if re.fullmatch(r"[A-Za-z0-9]{22}", str(track_id)):
+        components.iframe(spotify_embed_url(track_id), height=152)
+    else:
+        st.caption("この曲は貼り付けで追加した曲で、Spotify のIDがないため、ここでは試聴できません。")
+        if query:
+            st.link_button("Spotify で曲名を探して聴く", spotify_search_url(query), icon=":material/open_in_new:")
 
 
 def spotify_embed_url(track_id: str) -> str:
@@ -188,6 +206,7 @@ def render_similar(catalog: Catalog):
         st.stop()
     base = tracks.loc[tracks.track_id.eq(song["track_id"])].iloc[0]
     st.info(f"選択中の曲：{base.track_name} / {base.artists}　｜　{base.genres}")
+    st.page_link("pages/曲の検索・選択.py", label="別の曲を選び直す", icon=":material/refresh:")
 
     # 絞り込み条件と表示の設定はサイドバーではなくページ内に置く（共通の filters を where 指定で使う）
     with st.container(border=True):
@@ -200,7 +219,8 @@ def render_similar(catalog: Catalog):
     max_pop = cond["pop_max"] if cond["pop_max"] < 100 else None
     euclid = cond["method"] == "euc"
     matrix = standardized_matrix(tracks) if euclid else similarity_matrix(tracks)
-    result = find_similar(tracks, matrix, base.track_id, top_n, max_pop, cond["other_genre"], cond["method"])
+    result = find_similar(tracks, matrix, base.track_id, top_n, max_pop, cond["other_genre"], cond["method"],
+                           cond["region"])
     if result.empty:
         show_no_result()
         st.stop()

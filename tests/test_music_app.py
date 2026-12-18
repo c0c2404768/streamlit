@@ -1,3 +1,4 @@
+import re
 from io import BytesIO
 import json
 import os
@@ -29,6 +30,10 @@ def pick_track(app, track_id):
     """検索結果の表で行をクリックしたのと同じ状態にする（AppTest では表のクリックを再現できないため）。"""
     app.session_state["selected_track_id"] = track_id
     app.run()
+
+
+def plotly_traces(app):
+    return json.loads(app.get("plotly_chart")[0].proto.spec)["data"]
 
 
 def fixture():
@@ -177,10 +182,19 @@ class DataAndSearchTests(unittest.TestCase):
     def test_distribution_counts_include_maximum_and_use_each_genre_as_denominator(self):
         rows = pd.DataFrame({"track_genre": ["pop", "pop", "rock"], "energy": [0, 1, 1]})
         points, domain = distribution_bins(rows, "energy", None)
-        self.assertEqual(domain, [0, 1])
+        self.assertLess(domain[0], 0)
+        self.assertGreater(domain[1], 1)
         self.assertEqual(points.groupby("genre")["count"].sum().to_dict(), {"pop": 2, "rock": 1})
         self.assertEqual(points.groupby("genre").share.sum().to_dict(), {"pop": 1.0, "rock": 1.0})
         self.assertEqual(points.query("genre == 'rock' and share == 1").shape[0], 1)
+        self.assertEqual(points.query("genre == 'rock' and share == 1").iloc[0]["mid"], 1)
+
+    def test_duration_chart_keeps_a_selected_song_outside_the_genre_range(self):
+        rows = pd.DataFrame({"track_genre": ["pop", "rock"], "duration_min": [2.7, 3.3]})
+        points, domain = distribution_bins(rows, "duration_min", 5.8)
+        self.assertLess(domain[0], 2.7)
+        self.assertGreater(domain[1], 5.8)
+        self.assertEqual(points.loc[points["count"].gt(0), "mid"].tolist(), [2.5, 3.5])
 
     def test_missing_explicit_path_does_not_fall_back(self):
         with patch.dict(os.environ, {"SPOTIFY_DATASET_PATH": str(ROOT / "not_present.csv")}):
@@ -222,9 +236,15 @@ class PageTests(unittest.TestCase):
 
     def test_search_pagination_selection_and_page_handoff(self):
         app = self.app()
-        self.assertEqual(app.number_input(key="_search_page").max, 3)
+        self.assertEqual(app.number_input(key="_search_page").max, 6)  # 1ページ10曲
+        self.assertTrue(app.button(key="_search_prev").disabled)
+        app.button(key="_search_next").click().run()
+        self.assertEqual(app.number_input(key="_search_page").value, 2)
+        app.button(key="_search_prev").click().run()
+        self.assertEqual(app.number_input(key="_search_page").value, 1)
         app.number_input(key="_search_page").set_value(2).run()
         self.assertFalse(app.exception)
+        self.assertLessEqual(len([b for b in app.button if b.key and b.key.startswith("_pick_")]), 10)
         app.text_input(key="_search_query").set_value("comedy gen").run()
         self.assertEqual(app.number_input(key="_search_page").value, 1)
         pick_track(app, COMEDY)
@@ -237,8 +257,8 @@ class PageTests(unittest.TestCase):
         app.switch_page("pages/ジャンル比較.py").run()
         self.assertFalse(app.exception)
         self.assertEqual(len(app.selectbox(key="_genre_feature").options), 8)
-        self.assertTrue(any("大きな点がある場所ほど" in x.value for x in app.caption))
-        self.assertTrue(any("Comedy" in x.value for x in app.info))
+        self.assertFalse(any("大きな点がある場所ほど" in x.value for x in app.caption))
+        self.assertTrue(any("基準曲：Comedy" in x.value for x in app.caption))
         app.button(key="_genre_use_selected").click().run()
         self.assertEqual(app.multiselect(key="genre_choices").value, ["pop", "rock"])
         app.multiselect(key="genre_choices").set_value([]).run()
@@ -250,13 +270,46 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(app.selectbox(key="_search_genre").value, "rock")
         self.assertEqual(app.text_input(key="_search_query").value, "")
-        self.assertEqual(len(app.dataframe[0].value), 2)
+        self.assertEqual(len([b for b in app.button if str(b.key).startswith("_pick_")]), 2)  # 検索結果の行（選ぶボタン）
         # AppTestの次回実行先も、switch_pageで描画されたページに合わせる。
         app.switch_page("pages/曲の検索・選択.py").run()
         self.assertEqual(app.session_state["selected_track_id"], COMEDY)
         app.button(key="_search_clear").click().run()
         self.assertFalse(app.exception)
         self.assertNotIn("selected_track_id", app.session_state)
+
+    def test_search_rows_pick_and_lock(self):
+        app = self.app()
+        app.text_input(key="_search_query").set_value("comedy gen").run()
+        app.button(key=f"_pick_{COMEDY}").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["selected_track_id"], COMEDY)
+        self.assertTrue(any("を選びました" in x.value for x in app.markdown))  # 選んだあとの案内が上に出る
+        others = [b for b in app.button if str(b.key).startswith("_pick_") and b.key != f"_pick_{COMEDY}"]
+        self.assertTrue(all(b.disabled for b in others))  # 選んだあとはほかの曲を選べない
+        app.button(key="_search_reselect").click().run()
+        self.assertNotIn("selected_track_id", app.session_state)
+        self.assertFalse(app.button(key=f"_pick_{COMEDY}").disabled)
+        app.button(key=f"_pick_{COMEDY}").click().run()
+        app.button(key=f"_pick_{COMEDY}").click().run()  # 「選択中」をもう一度押すと解除
+        self.assertFalse(app.exception)
+        self.assertNotIn("selected_track_id", app.session_state)
+
+    def test_search_region_filter(self):
+        app = self.app()
+
+        def count():
+            text = next(x.value for x in app.markdown if x.value.startswith("検索結果"))
+            return int(re.search(r"\*\*([\d,]+)曲\*\*", text).group(1).replace(",", ""))
+
+        everyone = count()
+        app.selectbox(key="_search_region").set_value("japan").run()
+        self.assertFalse(app.exception)
+        japan = count() if any(x.value.startswith("検索結果") for x in app.markdown) else 0
+        app.selectbox(key="_search_region").set_value("overseas").run()
+        self.assertFalse(app.exception)
+        overseas = count() if any(x.value.startswith("検索結果") for x in app.markdown) else 0
+        self.assertEqual(japan + overseas, everyone)
 
     def test_group_page_filters_songs_without_keyword_search(self):
         raw = fixture()
@@ -275,7 +328,7 @@ class PageTests(unittest.TestCase):
 
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state["selected_track_id"], COMEDY)
-        self.assertTrue(any("選択中の曲: Comedy / Gen Hoshino" in item.value for item in app.info))
+        self.assertTrue(any("選択中の曲: Comedy / 星野源" in item.value for item in app.info))  # アーティスト名は日本語で表示
         self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         similarities = app.dataframe[0].value
         self.assertEqual(len(similarities), 100)
@@ -284,11 +337,47 @@ class PageTests(unittest.TestCase):
         self.assertEqual(similarities["特徴距離"].tolist(), sorted(similarities["特徴距離"].tolist()))
         selected_mood_caption = next(item.value.split(":", 1)[1].strip()
                                      for item in app.caption if item.value.startswith("ムード:"))
-        self.assertEqual(app.selectbox(key="_group_mood_filter").value, "すべて表示")
-        app.selectbox(key="_group_mood_filter").set_value(selected_mood_caption).run()
+        self.assertEqual(app.selectbox(key="_group_mood_filter_all").value, "すべて表示")
+        self.assertTrue(any(f"ムード: {selected_mood_caption}" in item.value for item in app.caption))
+        mood_options = app.selectbox(key="_group_mood_filter_all").options[1:]
+        mood_traces = [
+            trace for trace in plotly_traces(app)
+            if trace.get("name") in mood_options
+        ]
+        self.assertEqual({trace["name"] for trace in mood_traces}, set(mood_options))
+        self.assertTrue(all(len(trace.get("customdata", [])) <= 25 for trace in mood_traces))
+        self.assertLessEqual(sum(len(trace.get("customdata", [])) for trace in mood_traces), 75)
+        self.assertTrue(any(trace.get("name") == "選択中の曲" for trace in plotly_traces(app)))
+        other_mood = next(
+            mood for mood in app.selectbox(key="_group_mood_filter_all").options
+            if mood not in ("すべて表示", selected_mood_caption)
+        )
+        app.selectbox(key="_group_mood_filter_all").set_value(other_mood).run()
+        other_mood_results = app.dataframe[0].value
+        self.assertTrue(other_mood_results["ムード（グループ）"].eq(other_mood).all())
+        self.assertTrue(any(f"該当: {len(other_mood_results)}曲" in item.value for item in app.subheader))
+        self.assertTrue(all(
+            trace.get("name") == other_mood
+            for trace in plotly_traces(app)
+            if trace.get("name") != "選択中の曲"
+        ))
+
+        app.selectbox(key="_group_mood_filter_all").set_value(selected_mood_caption).run()
         self.assertEqual(len(app.dataframe[0].value), 100)
-        app.selectbox(key="_group_mood_filter").set_value("すべて表示").run()
+        app.selectbox(key="_group_mood_filter_all").set_value("すべて表示").run()
         self.assertEqual(len(app.dataframe[0].value), 100)
+        app.slider[0].set_value((101, 101)).run()
+        bpm_results = app.dataframe[0].value
+        self.assertEqual(bpm_results["BPM"].tolist(), [101])
+        self.assertTrue(any("該当: 1曲" in item.value for item in app.subheader))
+        bpm_chart_rows = [
+            row
+            for trace in plotly_traces(app)
+            if trace.get("name") != "選択中の曲"
+            for row in trace.get("customdata", [])
+        ]
+        self.assertTrue(bpm_chart_rows)
+        self.assertTrue(all(row[2] == 101 for row in bpm_chart_rows))
 
         app.switch_page("pages/曲の検索・選択.py").run()
         app.text_input(key="_search_query").set_value("Ghost").run()
@@ -299,13 +388,23 @@ class PageTests(unittest.TestCase):
         self.assertEqual(app.session_state["selected_track_id"], GHOST)
         self.assertTrue(any("選択中の曲: Ghost - Acoustic / Ben Woodward" in item.value for item in app.info))
         self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
-        self.assertEqual(app.selectbox(key="_group_mood_filter").value, "すべて表示")
+        selected_mood_caption = next(item.value.split(":", 1)[1].strip()
+                                     for item in app.caption if item.value.startswith("ムード:"))
+        self.assertEqual(app.selectbox(key="_group_mood_filter_all").value, "すべて表示")
+        self.assertTrue(any(f"ムード: {selected_mood_caption}" in item.value for item in app.caption))
         self.assertIn("特徴距離", app.dataframe[0].value.columns)
         app.button(key="_group_clear_selected_song").click().run()
         self.assertNotIn("selected_track_id", app.session_state)
         self.assertFalse(any("選択中の曲:" in item.value for item in app.info))
         self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
-        self.assertEqual(app.selectbox(key="_group_mood_filter").value, "すべて表示")
+        self.assertEqual(app.selectbox(key="_group_mood_filter_all").value, "すべて表示")
+        mood_traces = [
+            trace for trace in plotly_traces(app)
+            if trace.get("name") in app.selectbox(key="_group_mood_filter_all").options[1:]
+        ]
+        self.assertTrue(all(len(trace.get("customdata", [])) <= 25 for trace in mood_traces))
+        self.assertLessEqual(sum(len(trace.get("customdata", [])) for trace in mood_traces), 75)
+        self.assertFalse(any(trace.get("name") == "選択中の曲" for trace in plotly_traces(app)))
 
     def test_group_map_hover_details_and_point_limit(self):
         app = self.app()
@@ -351,13 +450,16 @@ class PageTests(unittest.TestCase):
         app = self.app()
         app.checkbox(key="_search_only_added").check().run()
         app.text_input(key="_search_query").set_value("竹内まりや").run()
-        self.assertEqual(len(app.dataframe[0].value), 1)
+        self.assertEqual(len([b for b in app.button if str(b.key).startswith("_pick_")]), 1)
         pick_track(app, "new-track")
         app.switch_page("pages/ジャンル比較.py").run()
         self.assertFalse(app.exception)
         self.assertFalse(any(x.key == "_genre_use_selected" for x in app.button))
         self.assertTrue(any("ジャンルは未登録" in x.value for x in app.caption))
-        self.assertTrue(any("オレンジの破線" in x.value for x in app.caption))
+        self.assertFalse(any("オレンジの破線" in x.value for x in app.caption))
+        app.selectbox(key="_genre_feature").set_value("energy").run()
+        self.assertFalse(app.exception)
+        self.assertFalse(any("大きな点がある場所ほど" in x.value for x in app.caption))
         app.selectbox(key="_genre_feature").set_value("duration_min").run()
         self.assertFalse(app.exception)
         self.assertTrue(any("この特徴の値が収録されていません" in x.value for x in app.caption))
@@ -368,7 +470,7 @@ class PageTests(unittest.TestCase):
 
     def test_unselected_and_bad_csv_are_explained(self):
         app = self.app()
-        self.assertTrue(any("検索結果から曲を選び" in x.value for x in app.info))
+        self.assertTrue(any("検索結果から" in x.value for x in app.info))
         self.path.write_text("wrong_column\n1\n", encoding="utf-8")
         app.run()
         self.assertFalse(app.exception)

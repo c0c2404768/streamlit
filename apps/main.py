@@ -25,5 +25,7 @@ page = st.navigation([
     st.Page("pages/グループ分け.py", title="グループ分け", icon=":material/scatter_plot:"),
     # 人気度との関係はホームの「このアプリの根拠」から開く詳細ページなので、左のメニューには出さない
     st.Page("pages/人気度との関係.py", title="人気度との関係", icon=":material/insights:", visibility="hidden"),
+    # 「調べたい曲がなかった場合は」（サイドバー）と検索で見つからないときのボタンから開く
+    st.Page("pages/曲を追加する.py", title="曲を追加する", icon=":material/library_add:", visibility="hidden"),
 ])
 page.run()

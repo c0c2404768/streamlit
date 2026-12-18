@@ -77,13 +77,15 @@ class FilterTests(unittest.TestCase):
 
     def test_defaults_and_description(self):
         state = {}
-        self.assertEqual(get_filters(state), {"pop_max": 100, "other_genre": False, "method": "cos"})
+        self.assertEqual(get_filters(state), {"pop_max": 100, "other_genre": False, "region": "all", "method": "cos"})
         self.assertEqual(set(state), set(DEFAULTS))
         self.assertEqual(describe_filters({"pop_max": 30, "other_genre": True, "method": "euc"}),
                          "条件：人気度30以下・ほかのジャンルだけ")
+        self.assertEqual(describe_filters({"pop_max": 100, "other_genre": False, "region": "japan", "method": "cos"}),
+                         "条件：日本のアーティスト")
 
     def test_excludes_self_and_other_versions(self):
-        cond = {"pop_max": 100, "other_genre": False, "method": "cos"}
+        cond = {"pop_max": 100, "other_genre": False, "region": "all", "method": "cos"}
         result = apply_filters(self.tracks, "id-001", cond)
         self.assertFalse(result.track_id.isin(["id-001", "id-copy"]).any())
         self.assertEqual(len(result), len(self.tracks) - 2)
@@ -95,7 +97,7 @@ class FilterTests(unittest.TestCase):
         self.assertFalse(result.genres.str.contains("rock|jazz").any())
 
     def test_unknown_or_missing_selection(self):
-        cond = {"pop_max": 100, "other_genre": False, "method": "cos"}
+        cond = {"pop_max": 100, "other_genre": False, "region": "all", "method": "cos"}
         self.assertTrue(apply_filters(self.tracks, "no-such-id", cond).empty)
         self.assertTrue(apply_filters(self.tracks, None, cond).empty)
         self.assertTrue(apply_filters(self.tracks, "id-001", {**cond, "pop_max": -1}).empty)
