@@ -16,7 +16,7 @@ COLORS = ["#C55A11", "#2E8B6A", "#1B4D3E", "#8FB8A8"]
 RADAR_FEATURES = ALL_FEATURES  # 比較グラフに出せる特徴（4特徴＋アコースティックらしさなど4つ）
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=16)
 def standardized_matrix(tracks: pd.DataFrame) -> np.ndarray:
     """4特徴を標準化（平均0・標準偏差1）した行列。行どうしの距離がユークリッド距離になる。"""
     values = tracks[list(FEATURES)].to_numpy(dtype=float)
@@ -24,7 +24,7 @@ def standardized_matrix(tracks: pd.DataFrame) -> np.ndarray:
     return (values - values.mean(axis=0)) / np.where(std == 0, 1, std)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=16)
 def similarity_matrix(tracks: pd.DataFrame) -> np.ndarray:
     """標準化 → L2正規化した行列。行どうしの内積がコサイン類似度になる。"""
     z = standardized_matrix(tracks)
