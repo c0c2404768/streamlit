@@ -428,10 +428,12 @@ class PageTests(unittest.TestCase):
         self.assertEqual(len(selected_points), 1)
         self.assertEqual(selected_points[0][0], COMEDY)
         expected_colors = {
-            "☀️ ポップ・ハッピー系（明るい・気分が上がる）": "#FACC15",
-            "🌙 バラード・チル系（静か・落ち着き）": "#38BDF8",
-            "🔥 ロック・エナジー系（激しい・スピード感）": "#FB7185",
+            "ポップ・ハッピー系（明るい・気分が上がる）": "#FACC15",
+            "バラード・チル系（静か・落ち着き）": "#38BDF8",
+            "ロック・エナジー系（激しい・スピード感）": "#FB7185",
         }
+        mood_traces = [trace for trace in figure["data"] if trace["name"] != "選択中の曲"]
+        self.assertTrue(mood_traces)
         for trace in figure["data"]:
             if trace["name"] == "選択中の曲":
                 marker = trace["marker"]
