@@ -59,6 +59,21 @@ class HistoryPageTests(unittest.TestCase):
         app.button(key="_history_clear").click().run()
         self.assertTrue(any("まだ履歴がありません" in x.value for x in app.info))
 
+    def test_history_pages_by_ten(self):
+        app = self.app()
+        app.session_state["search_history"] = [{"kind": "search", "text": f"word{i}", "time": "10:00"} for i in range(25)]
+        app.run()
+        app.switch_page("pages/検索履歴.py").run()
+        self.assertFalse(app.exception)
+        keys = lambda: {b.key for b in app.button if str(b.key).startswith("_history_search_")}
+        self.assertEqual(len(keys()), 10)
+        self.assertNotIn("_history_search_10", keys())
+        app.button(key="_history_next").click().run()
+        self.assertFalse(app.exception)
+        self.assertIn("_history_search_10", keys())
+        self.assertNotIn("_history_search_0", keys())
+        self.assertTrue(app.button(key="_history_prev").disabled is False)
+
     def test_compare_page_has_spotify_listening(self):
         app = self.app()
         app.session_state["selected_track_id"] = COMEDY
