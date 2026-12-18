@@ -19,12 +19,6 @@ def _text(value, empty="—") -> str:
     return empty if value is None or (isinstance(value, float) and pd.isna(value)) or value is pd.NA else str(value)
 
 
-# ホームの「検索する」ボタンを、大きく目立たせる
-SEARCH_STYLE = """<style>
-.st-key-_home_step_search button { min-height: 3.4rem; font-size: 1.2rem; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
-</style>"""
-
-
 def search_button(label: str, key: str, primary: bool = True):
     """曲の検索画面へ移動するボタン。文字だけのリンクより目立たせる。"""
     if st.button(label, key=key, icon=":material/search:", type="primary" if primary else "secondary", width="stretch"):
@@ -57,44 +51,16 @@ def render_basis(catalog: Catalog):
 
 
 def render_home(catalog: Catalog, show_title: bool = True):
-    """show_title=False のときは、ページのタイトルを main.py 側に任せて副題から表示する。"""
-    if show_title:
-        st.title("似ている曲から、まだ知らない好きな曲へ")
-    else:
-        st.subheader("似ている曲から、まだ知らない好きな曲へ")
-    st.write("好きな曲を1曲選ぶと、テンポ・力強さ・明るさ・ノリの良さといった**音の特徴**が近い曲を探します。"
-             "人気度やジャンルに関係なく探せるので、ランキングには出てこない曲とも出会えます。")
-
-    st.subheader("使い方")
-    st.info("例：「夜に駆ける」を検索して選ぶ → 「似ている楽曲」を開く → テンポや明るさが近い曲が順番に出る → "
-            "気になった曲は「試聴」でその場で聴ける。日本の曲だけに絞ることもできます。", icon=":material/lightbulb:")
-    steps = st.columns(3)
-    with steps[0]:
-        st.markdown("**1. 曲を選ぶ**")
-        st.caption("曲名やアーティスト名で検索して、基準にする曲を1曲決めます。")
-    with steps[1]:
-        st.markdown("**2. 似ている曲を見る**")
-        st.caption("音の特徴が近い順にランキングで表示します。人気度やジャンルで絞り込めます。")
-        st.page_link(SIMILAR, label="似ている楽曲", icon=":material/headphones:")
-    with steps[2]:
-        st.markdown("**3. 分析を見る**")
-        st.caption("ジャンルや人気度と、音の特徴の関係をグラフで確かめます。")
-        st.page_link(ANALYSES[0][0], label=ANALYSES[0][1], icon=ANALYSES[0][2])
-        st.html(SEARCH_STYLE)
-        search_button("検索する", key="_home_step_search")
-
-    st.subheader("分析のページ")
-    for path, label, icon, description in ANALYSES:
-        st.page_link(path, label=f"{label}：{description}", icon=icon)
-
-    render_basis(catalog)
-
-    st.subheader("使っているデータ")
-    report = catalog.report
-    c1, c2, c3 = st.columns(3)
-    c1.metric("曲の数", f"{report.get('楽曲数', len(catalog.tracks)):,}")
-    c2.metric("ジャンルの数", f"{report.get('ジャンル数', 0):,}")
-    c3.metric("ジャンル集計用の行数", f"{report.get('ジャンル集計用の行数', len(catalog.genre_rows)):,}")
-    st.caption("主な出典：[Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset)"
-               "（Hugging Face、BSDライセンス）。左の「調べたい曲がなかった場合は」から、曲の追加や別のCSVの読み込みもできます。")
-    st.caption("東京工科大学 社会情報プロジェクト実習II　G1（入江 諒・長島 清華・小林 琉永・及川 拓海）")
+    from music_app.studio import launch
+    launch(catalog)
+    with st.expander("音の特徴と人気度について"):
+        render_basis(catalog)
+    with st.expander("収録データと出典"):
+        report = catalog.report
+        c1, c2, c3 = st.columns(3)
+        c1.metric("曲の数", f"{report.get('楽曲数', len(catalog.tracks)):,}")
+        c2.metric("ジャンルの数", f"{report.get('ジャンル数', 0):,}")
+        c3.metric("ジャンル集計用の行数", f"{report.get('ジャンル集計用の行数', len(catalog.genre_rows)):,}")
+        st.caption("主な出典：[Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset)"
+                   "（Hugging Face、BSDライセンス）。左の「調べたい曲がなかった場合は」から、曲の追加や別のCSVの読み込みもできます。")
+        st.caption("東京工科大学 社会情報プロジェクト実習II　G1（入江 諒・長島 清華・小林 琉永・及川 拓海）")

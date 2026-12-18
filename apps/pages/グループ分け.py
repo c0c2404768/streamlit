@@ -13,7 +13,7 @@ from music_app.selection import clear_selection, selected_track
 
 st.set_page_config(
     page_title="グループ分け - おとなり",
-    page_icon="🎵",
+    page_icon="",
     layout="wide"
 )
 
@@ -58,9 +58,9 @@ def _cluster_base_tracks(tracks: pd.DataFrame):
     chill_cluster = remaining.drop(index=rock_cluster).index[0]
 
     label_map = {
-        pop_cluster: "☀️ ポップ・ハッピー系（明るい・気分が上がる）",
-        chill_cluster: "🌙 バラード・チル系（静か・落ち着き）",
-        rock_cluster: "🔥 ロック・エナジー系（激しい・スピード感）",
+        pop_cluster: "ポップ・ハッピー系（明るい・気分が上がる）",
+        chill_cluster: "バラード・チル系（静か・落ち着き）",
+        rock_cluster: "ロック・エナジー系（激しい・スピード感）",
     }
     df["ムード（グループ）"] = df["cluster"].map(label_map)
     return df, track_col, artist_col, scaler, kmeans, label_map
@@ -167,23 +167,23 @@ if ("_group_player_source_track_id" not in st.session_state or
 # ---------------------------------------------------------
 # 2. タイトル・導入文
 # ---------------------------------------------------------
-st.title("🎵 楽曲グループ分け（ムードマップ）")
+st.title("グループ分け")
 st.write("楽曲の音響特徴量をもとに自動分類された3つのグループを、ムードやBPMで絞り込めます。曲名で探す場合は「曲の検索・選択」ページをご利用ください。")
 
 # ---------------------------------------------------------
 # 3. 楽曲絞り込みUI
 # ---------------------------------------------------------
 with st.container(border=True):
-    st.subheader("🎚️ 楽曲の絞り込み")
+    st.subheader("楽曲の絞り込み")
     if selected_song is not None:
         st.info(f"選択中の曲: {selected_song['track_name']} / {selected_song['artists']}")
         st.caption(f"ムード: {selected_song['ムード（グループ）']}")
     col1, col2 = st.columns(2)
     mood_options = [
         "すべて表示",
-        "☀️ ポップ・ハッピー系（明るい・気分が上がる）",
-        "🌙 バラード・チル系（静か・落ち着き）",
-        "🔥 ロック・エナジー系（激しい・スピード感）"
+        "ポップ・ハッピー系（明るい・気分が上がる）",
+        "バラード・チル系（静か・落ち着き）",
+        "ロック・エナジー系（激しい・スピード感）"
     ]
     mood_filter_key = "_group_mood_filter_all"
     source_track_key = "_group_filter_source_track_id"
@@ -252,11 +252,11 @@ st.divider()
 # ---------------------------------------------------------
 # 5. 楽曲ムードマップ（散布図）と検索結果の表示
 # ---------------------------------------------------------
-st.subheader("📊 楽曲ムードマップ（Valence × Energy）")
+st.subheader("楽曲ムードマップ（Valence × Energy）")
 color_map = {
-    "☀️ ポップ・ハッピー系（明るい・気分が上がる）": "#FFD166",
-    "🌙 バラード・チル系（静か・落ち着き）": "#4EA8DE",
-    "🔥 ロック・エナジー系（激しい・スピード感）": "#EF476F",
+    "ポップ・ハッピー系（明るい・気分が上がる）": "#FFD166",
+    "バラード・チル系（静か・落ち着き）": "#4EA8DE",
+    "ロック・エナジー系（激しい・スピード感）": "#EF476F",
 }
 map_df = select_mood_map_tracks(
     filtered_df,
@@ -350,13 +350,13 @@ if play_track_id not in available_track_ids:
     play_track_id = None
     st.session_state["_group_play_track_id"] = None
 
-st.subheader("🎧 試聴プレイヤー")
+st.subheader("試聴プレイヤー")
 if play_track_id is None:
     st.info("ムードマップ上の点をクリックすると、その楽曲を試聴できます。")
 else:
     play_track = df.loc[df["track_id"].astype(str).eq(str(play_track_id))].iloc[0]
-    st.write(f"曲名：{play_track[TRACK_COL]}")
-    st.write(f"アーティスト：{play_track[ARTIST_COL]}")
+    from music_app.artwork import artwork, tile
+    st.html(tile(dict(track_id=play_track_id, track_name=play_track[TRACK_COL], artists=play_track[ARTIST_COL]), artwork([play_track_id])))
     st.write(f"ムードグループ：{play_track['ムード（グループ）']}")
     render_spotify_player(play_track["track_id"], play_track[TRACK_COL], play_track[ARTIST_COL])
 
@@ -378,7 +378,7 @@ if selected_song is not None:
     st.caption("★は「曲の検索・選択」で選んだ曲です。")
 
 result_title = "選択曲に値が近い楽曲" if has_selected_song else "該当する楽曲"
-st.subheader(f"🎶 {result_title}（該当: {len(filtered_df):,}曲）")
+st.subheader(f"{result_title}（該当: {len(filtered_df):,}曲）")
 if selected_song is None:
     if st.button(
         "曲を検索・選択してムードマップに表示",
@@ -406,12 +406,12 @@ st.divider()
 # ---------------------------------------------------------
 # 6. 各グループ（ムード）の特徴と分析の仕組み
 # ---------------------------------------------------------
-st.subheader("📖 各グループ（ムード）の特徴と分析の仕組み")
+st.subheader("各グループ（ムード）の特徴と分析の仕組み")
 st.write("このアプリでは、機械学習（KMeans法）を用いて楽曲の4つの音響特徴量（ `tempo` , `energy` , `valence` , `danceability` ）から全楽曲を3つのグループに自動分類しています。")
 
 c1, c2, c3 = st.columns(3)
 with c1:
-    st.markdown("### 🌙 バラード・チル系")
+    st.markdown("### バラード・チル系")
     st.caption("静かで落ち着いた雰囲気の楽曲")
     st.markdown("""
 - **特徴:** Energy（激しさ）・Valence（明るさ）ともに低く、テンポもゆったりめ。
@@ -419,7 +419,7 @@ with c1:
 """)
 
 with c2:
-    st.markdown("### ☀️ ポップ・ハッピー系")
+    st.markdown("### ポップ・ハッピー系")
     st.caption("メロディーが明るく気分が上がる楽曲")
     st.markdown("""
 - **特徴:** Valence（明るさ）と Danceability（踊りやすさ）が最も高く、軽快なリズム。
@@ -427,14 +427,14 @@ with c2:
 """)
 
 with c3:
-    st.markdown("### 🔥 ロック・エナジー系")
+    st.markdown("### ロック・エナジー系")
     st.caption("スピード感や激しさが前面に出ている楽曲")
     st.markdown("""
 - **特徴:** Energy（激しさ）と BPM（テンポ）が非常に高く、力強いサウンド。
 - **おすすめシーン:** 運動・ワークアウト、気分を奮い立たせたい時。
 """)
 
-with st.expander("📊 グループごとの平均値データと分析の根拠を見る"):
+with st.expander("グループごとの平均値データと分析の根拠を見る"):
     st.subheader("各グループの音響特徴量（平均値）")
     mean_df = df.groupby("ムード（グループ）")[["tempo", "energy", "valence", "danceability"]].mean().round(2)
     st.dataframe(mean_df, width="stretch")

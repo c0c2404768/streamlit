@@ -18,7 +18,7 @@ EXTRA_LABELS = {
 BIN_FEATURES = ("instrumentalness", "danceability", "speechiness", "loudness", "energy", "valence",
                 "acousticness", "liveness", "tempo", "duration_min")
 MIN_COUNT = 30   # 曲数がこれより少ない区間は、平均がぶれやすいので出さない
-BLUE, RED = "#1f77b4", "#d62728"
+BLUE, RED = "#48dcb4", "#ff977b"
 
 
 def label(feature: str) -> str:
@@ -137,7 +137,7 @@ def render_popularity(catalog: Catalog):
         chart_data["向き"] = np.where(chart_data["相関係数"] >= 0, "プラス", "マイナス")
         order = chart_data["項目"].tolist()
         bars = alt.Chart(chart_data).mark_bar().encode(
-            x=alt.X("相関係数:Q", title="相関係数（青：プラス　赤：マイナス）"),
+            x=alt.X("相関係数:Q", title="相関係数（緑：プラス　オレンジ：マイナス）"),
             y=alt.Y("項目:N", sort=order, title=None, axis=alt.Axis(labelLimit=220)),
             color=alt.Color("向き:N", scale=alt.Scale(domain=["プラス", "マイナス"], range=[BLUE, RED]), legend=None),
             tooltip=["項目", alt.Tooltip("相関係数:Q", format="+.3f")],

@@ -5,14 +5,13 @@ from urllib.parse import quote, quote_plus
 import numpy as np
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 from music_app.data import CORE_FEATURES, FEATURES as ALL_FEATURES, Catalog, LABELS
 from music_app.filters import describe_filters, region_keep, render_filters, show_no_result
 from music_app.selection import selected_track
 
 FEATURES = CORE_FEATURES  # テンポ・力強さ・明るさ・ノリの良さ（班で共通の4特徴）
-COLORS = ["#C55A11", "#2E8B6A", "#1B4D3E", "#8FB8A8"]
+COLORS = ["#ffae69", "#52e6b2", "#80baff", "#d0a3ff"]
 RADAR_FEATURES = ALL_FEATURES  # 比較グラフに出せる特徴（4特徴＋アコースティックらしさなど4つ）
 FONT_LABEL, FONT_LEGEND = 16, 15  # 発表会で「グラフの文字が小さい」と指摘されたため大きくした
 SIMILAR_POOL = 50      # 並べ替えの対象にする「似ている上位の曲」の数
@@ -141,9 +140,9 @@ def radar_spec(points: pd.DataFrame, names: list[str], features=FEATURES) -> dic
         "height": 560,
         "padding": {"top": 10, "bottom": 10, "left": 10, "right": 10},
         "layer": [
-            {"data": {"values": grid}, "mark": {"type": "line", "color": "#D9D9D9", "strokeWidth": 1},
+            {"data": {"values": grid}, "mark": {"type": "line", "color": "#4b505c", "strokeWidth": 1},
              "encoding": {**xy, "detail": {"field": "r"}, "order": {"field": "k"}}},
-            {"data": {"values": spokes}, "mark": {"type": "line", "color": "#E6E6E6", "strokeWidth": 1},
+            {"data": {"values": spokes}, "mark": {"type": "line", "color": "#444954", "strokeWidth": 1},
              "encoding": {**xy, "detail": {"field": "s"}, "order": {"field": "k"}}},
             *[label_layer(a) for a in ("center", "left", "right")],
             {"data": {"values": points.to_dict("records")},
@@ -173,7 +172,7 @@ def spotify_search_url(query: str) -> str:
 def show_player(track_id: str, query: str = ""):
     """Spotify の試聴プレーヤー。貼り付けで追加した曲で Spotify のIDがないときは、Spotify で曲名を探すリンクを出す。"""
     if re.fullmatch(r"[A-Za-z0-9]{22}", str(track_id)):
-        components.iframe(spotify_embed_url(track_id), height=152)
+        st.iframe(spotify_embed_url(track_id), height=152)
     else:
         st.caption("この曲は貼り付けで追加した曲で、Spotify のIDがないため、ここでは試聴できません。")
         if query:
@@ -226,11 +225,12 @@ def render_similar(catalog: Catalog):
         st.page_link("pages/曲の検索・選択.py", label="曲を検索して選ぶ", icon=":material/search:")
         st.stop()
     base = tracks.loc[tracks.track_id.eq(song["track_id"])].iloc[0]
-    st.info(f"選択中の曲：{base.track_name} / {base.artists}　｜　{base.genres}")
+    from music_app.artwork import artwork, tile, byline
+    st.html(tile(base, artwork([base.track_id])))
     st.page_link("pages/曲の検索・選択.py", label="別の曲を選び直す", icon=":material/refresh:")
 
     # 絞り込み条件と表示の設定はサイドバーではなくページ内に置く（共通の filters を where 指定で使う）
-    with st.container(border=True):
+    with st.expander("並べ方・表示数・絞り込み"):
         set_left, set_right = st.columns([1, 2])
         with set_left:
             st.subheader("表示の設定")
@@ -267,13 +267,25 @@ def render_similar(catalog: Catalog):
     table[table.columns[4]] = table[table.columns[4]].map("{:.3f}".format)
     table["人気度"] = table["人気度"].map(lambda v: "" if pd.isna(v) else f"{int(v)}")  # 23.0000 ではなく 23 と出す
     st.markdown(TABLE_CSS, unsafe_allow_html=True)
-    st.table(table)
+    images = artwork(result.track_id)
+    st.html(byline())
+    with st.container(key="ranking"):
+        for _, row in result.iterrows():
+            with st.container(key=f"rank_{int(row['rank'])}"):
+                name, note, play = st.columns([4, 2.8, 1], vertical_alignment="center")
+                name.html(f'<div class="rankrow"><span>{int(row["rank"]):02}</span>' + tile(row, images) + '</div>')
+                note.caption(row["reason"])
+                with play.popover("試聴", icon=":material/play_circle:", width="stretch"):
+                    show_player(row["track_id"], f"{row['track_name']} {row['artists']}")
+    with st.expander("順位・ジャンル・人気度とスコア"):
+        st.table(table)
     base_pop = "不明" if pd.isna(base.popularity) else int(base.popularity)
     note = {"similar": "似ている順に並べています。",
             "popular": f"似ている上位{SIMILAR_POOL}曲を、人気度の高い順に並べています（順位は似ている順の順位）。",
             "hidden": f"似ている上位{SIMILAR_POOL}曲のうち、人気度{HIDDEN_GEM_MAX}以下の曲だけを似ている順に並べています。"}[order]
     st.caption(f"{note}人気度は0〜100で、大きいほどよく聴かれている曲です（選んだ曲は{base_pop}）。")
     st.page_link("pages/似ている曲の人気度.py", label="似ている曲と人気度をもっと詳しく比べる", icon=":material/compare_arrows:")
+
 
     left, right = st.columns([3, 2])
     with left:

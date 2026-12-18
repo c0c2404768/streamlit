@@ -22,7 +22,7 @@ from music_app.similar import similarity_matrix
 RADAR = CORE_FEATURES
 ALL_GENRES = "__all__"
 SHOW = 3
-SONG_COLOR, SIMILAR_COLOR = "#C55A11", "#2E7D6B"  # アクセント（選んだ曲）・メイン（似ている曲）
+SONG_COLOR, SIMILAR_COLOR = "#ffae69", "#52e6b2"  # アクセント（選んだ曲）・メイン（似ている曲）
 SHORT_LABELS = {"danceability": "ノリ"}  # 小さい図では横幅が足りないので短くする
 
 
@@ -70,16 +70,16 @@ def radar_svg(tracks: pd.DataFrame, song, color: str, base=None, max_width: int 
     def polygon(values):
         return " ".join(f"{x:.1f},{y:.1f}" for x, y in (point(v, a) for v, a in zip(values, angles)))
 
-    parts = [f'<polygon points="{polygon([r] * len(RADAR))}" fill="none" stroke="#D9D9D9" stroke-width="1"/>'
+    parts = [f'<polygon points="{polygon([r] * len(RADAR))}" fill="none" stroke="#4b505c" stroke-width="1"/>'
              for r in (0.5, 1.0)]
-    parts += [f'<line x1="{cx}" y1="{cy}" x2="{x:.1f}" y2="{y:.1f}" stroke="#E6E6E6" stroke-width="1"/>'
+    parts += [f'<line x1="{cx}" y1="{cy}" x2="{x:.1f}" y2="{y:.1f}" stroke="#444954" stroke-width="1"/>'
               for x, y in (point(1.0, a) for a in angles)]
     for feature, angle in zip(RADAR, angles):
         x, y = point(1.16, angle)
         c = np.cos(angle)
         anchor = "middle" if abs(c) < 0.2 else ("start" if c > 0 else "end")
         parts.append(f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" dominant-baseline="middle" '
-                     f'font-size="{font}" fill="#555">{escape(SHORT_LABELS.get(feature, LABELS[feature]) if small else LABELS[feature])}</text>')
+                     f'font-size="{font}" fill="#e5e7ed">{escape(SHORT_LABELS.get(feature, LABELS[feature]) if small else LABELS[feature])}</text>')
     if base is not None:
         parts.append(f'<polygon points="{polygon(radar_values(tracks, base))}" fill="none" stroke="#9A9A9A" '
                      f'stroke-width="1.5" stroke-dasharray="4 3"/>')
@@ -102,23 +102,23 @@ def popularity_text(value) -> str:
 
 
 def big_number(label: str, value: str, color: str, size: str = "3.2rem", note: str = ""):
-    note_html = f'<div style="font-size:.85rem;color:#666">{escape(note)}</div>' if note else ""
+    note_html = f'<div style="font-size:.85rem;color:#bec4cd">{escape(note)}</div>' if note else ""
     st.html(f'<div style="text-align:center;line-height:1.15">'
-            f'<div style="font-size:.95rem;color:#555">{escape(label)}</div>'
+            f'<div style="font-size:.95rem;color:#e5e7ed">{escape(label)}</div>'
             f'<div style="font-size:{size};font-weight:700;color:{color}">{escape(value)}</div>{note_html}</div>')
 
 
-def song_header(song, fixed: bool = False):
+from music_app.artwork import artwork, tile, byline
+
+
+def song_header(song, images, fixed: bool = False):
     """曲名とアーティスト・ジャンル。fixed=True のときは高さをそろえ（長い名前は「…」で省略）、3つのカードの下端をそろえる。"""
     if not fixed:
-        st.markdown(f"**{escape(str(song['track_name']))}**")
-        st.caption(f"{song['artists']}　／　{song['genres']}")
+        st.html(tile(song, images))
+        st.caption(str(song["genres"]))
         return
-    clamp = "display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;"
-    st.html(f'<div style="height:6.4em;line-height:1.45" title="{escape(str(song["track_name"]))} / {escape(str(song["artists"]))}">'
-            f'<div style="{clamp}-webkit-line-clamp:2;font-weight:700">{escape(str(song["track_name"]))}</div>'
-            f'<div style="{clamp}-webkit-line-clamp:2;font-size:.85rem;color:#777;margin-top:.2em">'
-            f'{escape(str(song["artists"]))}　／　{escape(str(song["genres"]))}</div></div>')
+    st.html(tile(song, images, big=True))
+    st.caption(str(song['genres']))
 
 
 def summary_text(count: int, own, average) -> str:
@@ -163,9 +163,11 @@ def render_compare(catalog: Catalog):
             st.switch_page("pages/曲の検索・選択.py")
         st.stop()
 
+    st.html(byline())
     st.html(CARD_STYLE)
-    left, right = st.columns([3, 2], gap="medium")
+    left, right = st.columns([2, 1], gap="medium")
     with left, st.container(border=True, key="cmp_left"):
+
         genres = sorted(catalog.genre_rows.track_genre.unique())
         picker, region_picker = st.columns(2)
         genre = picker.selectbox("ジャンル", [ALL_GENRES, *genres], key="_compare_genre", label_visibility="collapsed",
@@ -176,9 +178,10 @@ def render_compare(catalog: Catalog):
         if similar.empty:
             st.info("この条件には比べられる曲がありません。ジャンルかアーティストの条件を変えてください。")
         else:
+            images = artwork(similar.track_id)
             for column, (_, row) in zip(st.columns(SHOW), similar.iterrows()):
-                with column, st.container(border=True):
-                    song_header(row, fixed=True)
+                with column, st.container(border=False):
+                    song_header(row, images, fixed=True)
                     st.html(radar_svg(tracks, row, SIMILAR_COLOR, base=song, max_width=240, small=True))
                     big_number("人気度", popularity_text(row.popularity), SIMILAR_COLOR, "2rem",
                                f"類似度 {row.similarity:.2f}")
@@ -197,7 +200,7 @@ def render_compare(catalog: Catalog):
 
     with right, st.container(border=True, key="cmp_right"):
         st.markdown("##### あなたが選んだ曲")
-        song_header(song)
+        song_header(song, artwork([song["track_id"]]))
         st.html(radar_svg(tracks, song, SONG_COLOR))
         big_number("人気度", popularity_text(song.get("popularity")), SONG_COLOR, "4rem")
         with st.popover("聴く", icon=":material/play_circle:", width="stretch"):
