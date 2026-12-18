@@ -284,6 +284,7 @@ class PageTests(unittest.TestCase):
         app.button(key=f"_pick_{COMEDY}").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state["selected_track_id"], COMEDY)
+        self.assertTrue(any("を選びました" in x.value for x in app.markdown))  # 選んだあとの案内が上に出る
         others = [b for b in app.button if str(b.key).startswith("_pick_") and b.key != f"_pick_{COMEDY}"]
         self.assertTrue(all(b.disabled for b in others))  # 選んだあとはほかの曲を選べない
         app.button(key="_search_reselect").click().run()
