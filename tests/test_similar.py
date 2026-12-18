@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps"))
 
 from music_app.data import prepare_catalog
-from music_app.similar import (closest_features, find_similar, radar_features, radar_points, radar_spec,
-                               similarity_matrix, standardized_matrix, spotify_url)
+from music_app.similar import (HIDDEN_GEM_MAX, closest_features, find_similar, order_results, radar_features,
+                               radar_points, radar_spec, similarity_matrix, standardized_matrix, spotify_url)
 
 
 def fixture():
@@ -33,6 +33,18 @@ class SimilarTests(unittest.TestCase):
     def setUp(self):
         self.tracks = prepare_catalog(fixture()).tracks
         self.matrix = similarity_matrix(self.tracks)
+
+    def test_order_by_popularity(self):
+        pool = find_similar(self.tracks, self.matrix, "base", top_n=10)
+        same = order_results(pool, "similar", 3)
+        self.assertEqual(same.track_id.tolist(), pool.track_id.head(3).tolist())
+        popular = order_results(pool, "popular", 10)
+        self.assertTrue(popular.popularity.is_monotonic_decreasing)
+        self.assertEqual(sorted(popular["rank"]), sorted(pool["rank"]))   # 順位は似ている順のまま
+        hidden = order_results(pool, "hidden", 10)
+        self.assertTrue(hidden.popularity.le(HIDDEN_GEM_MAX).all())
+        self.assertTrue(hidden["rank"].is_monotonic_increasing)            # 似ている順に並ぶ
+        self.assertEqual(set(hidden.track_id), {"near-jazz", "mid"})
 
     def test_matrix_rows_are_unit_vectors(self):
         self.assertTrue(np.allclose(np.linalg.norm(self.matrix, axis=1), 1))
