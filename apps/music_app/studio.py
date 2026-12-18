@@ -44,7 +44,7 @@ def skin():
 def sidebar(pages):
     with st.sidebar:
         st.html('<div class="brand"><i></i>おとなり</div>')
-        for caption, indexes in [("見つける", [0, 1, 2, 6]), ("音を比べる", [4, 5, 3, 7])]:
+        for caption, indexes in [("見つける", [0, 1, 2, 6]), ("音を比べる", [4, 5, 3])]:
             with st.container(gap="xxsmall"):
                 st.html(f'<div class="navlabel">{caption}</div>')
                 for i in indexes:
