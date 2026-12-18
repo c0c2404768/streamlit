@@ -107,6 +107,11 @@ def get_similar_tracks(tracks: pd.DataFrame, track_id: str) -> pd.DataFrame:
 
 
 MOOD_MAP_LIMIT_PER_GROUP = 25
+MOOD_COLORS = {
+    "☀️ ポップ・ハッピー系（明るい・気分が上がる）": "#FACC15",
+    "🌙 バラード・チル系（静か・落ち着き）": "#38BDF8",
+    "🔥 ロック・エナジー系（激しい・スピード感）": "#FB7185",
+}
 
 
 def nearest_tracks(tracks: pd.DataFrame, limit: int) -> pd.DataFrame:
@@ -253,11 +258,6 @@ st.divider()
 # 5. 楽曲ムードマップ（散布図）と検索結果の表示
 # ---------------------------------------------------------
 st.subheader("📊 楽曲ムードマップ（Valence × Energy）")
-color_map = {
-    "☀️ ポップ・ハッピー系（明るい・気分が上がる）": "#FFD166",
-    "🌙 バラード・チル系（静か・落ち着き）": "#4EA8DE",
-    "🔥 ロック・エナジー系（激しい・スピード感）": "#EF476F",
-}
 map_df = select_mood_map_tracks(
     filtered_df,
     rank_by_distance=has_selected_song,
@@ -273,7 +273,7 @@ hovertemplate = (
     "%{customdata[8]}<extra></extra>"
 )
 fig = go.Figure()
-for mood, color in color_map.items():
+for mood, color in MOOD_COLORS.items():
     group = map_df.loc[map_df["ムード（グループ）"].eq(mood)]
     if group.empty:
         continue
@@ -297,15 +297,44 @@ for mood, color in color_map.items():
         ids=group["track_id"].astype(str),
         customdata=customdata,
         mode="markers",
-        marker={"size": 9, "color": color, "opacity": 0.78},
+        marker={
+            "size": 9,
+            "color": color,
+            "opacity": 0.82,
+            "line": {"color": "rgba(255,255,255,0.35)", "width": 1},
+        },
         name=mood,
         hovertemplate=hovertemplate,
     ))
 fig.update_layout(
-    xaxis_title="Valence（明るさ）",
-    yaxis_title="Energy（激しさ）",
+    template="plotly_dark",
+    paper_bgcolor="#0E1117",
+    plot_bgcolor="#0E1117",
+    font={"color": "#CBD5E1"},
+    xaxis={
+        "title": {"text": "Valence（明るさ）", "font": {"color": "#E2E8F0"}},
+        "gridcolor": "rgba(148,163,184,0.18)",
+        "zerolinecolor": "rgba(148,163,184,0.30)",
+        "linecolor": "rgba(148,163,184,0.30)",
+        "tickfont": {"color": "#CBD5E1"},
+    },
+    yaxis={
+        "title": {"text": "Energy（激しさ）", "font": {"color": "#E2E8F0"}},
+        "gridcolor": "rgba(148,163,184,0.18)",
+        "zerolinecolor": "rgba(148,163,184,0.30)",
+        "linecolor": "rgba(148,163,184,0.30)",
+        "tickfont": {"color": "#CBD5E1"},
+    },
+    hoverlabel={"bgcolor": "#1E293B", "font": {"color": "#F8FAFC"}},
     height=720,
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0)
+    legend=dict(
+        orientation="h",
+        yanchor="bottom",
+        y=1.02,
+        xanchor="left",
+        x=0,
+        font={"color": "#E2E8F0"},
+    ),
 )
 if selected_song is not None:
     selected_customdata = [[
@@ -325,7 +354,7 @@ if selected_song is not None:
         ids=[str(selected_song["track_id"])],
         customdata=selected_customdata,
         mode="markers",
-        marker={"size": 17, "symbol": "star", "color": "#111827", "line": {"width": 2, "color": "white"}},
+        marker={"size": 21, "symbol": "star", "color": "#FFFFFF", "line": {"width": 3, "color": "#111827"}},
         name="選択中の曲",
         hovertemplate=hovertemplate,
     ))
