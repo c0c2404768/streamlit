@@ -213,8 +213,8 @@ def render_compare(catalog: Catalog):
         st.markdown("##### あなたが選んだ曲")
         song_header(song, artwork([song["track_id"]]))
         st.html(radar_svg(tracks, song, SONG_COLOR))
-        big_number("人気度", popularity_text(song.get("popularity")), SONG_COLOR, "4rem")
         listen_button(f"_listen_{song['track_id']}", song)
+        big_number("人気度", popularity_text(song.get("popularity")), SONG_COLOR, "4rem")
 
     if not similar.empty:
         text = summary_text(len(similar), song.get("popularity"), similar.popularity.mean())

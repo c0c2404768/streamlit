@@ -1,0 +1,44 @@
+"""ホームの「ジャンルから探す」：すべてのジャンルを、主要なものから順に横に並べる。"""
+import re
+
+# 最初に見えるように先頭へ並べる主要ジャンル（残りはアルファベット順で後ろに続く）
+MAJOR = ["j-pop", "rock", "pop", "anime", "j-rock", "hip-hop", "k-pop", "jazz", "electronic", "chill",
+         "dance", "edm", "r-n-b", "classical", "acoustic", "indie", "metal", "soul"]
+# そのまま大文字・小文字をそろえるだけでは読みにくい名前
+TITLES = {"r-n-b": "R&B", "edm": "EDM", "idm": "IDM", "mpb": "MPB", "rock-n-roll": "Rock'n'Roll",
+          "drum-and-bass": "Drum & Bass", "show-tunes": "Show Tunes", "world-music": "World Music",
+          "singer-songwriter": "Singer-Songwriter", "new-age": "New Age", "pop-film": "Pop Film"}
+
+
+def _covers():
+    from music_app.studio import COVERS  # studio が discover を読み込むため、ここで読む
+    return {genre: (i, title) for i, (genre, title, *_) in enumerate(COVERS)}
+
+
+def genre_order(genres) -> list[str]:
+    genres = {str(g) for g in genres if str(g).strip()}
+    return [g for g in MAJOR if g in genres] + sorted(genres - set(MAJOR))
+
+
+def genre_title(genre: str) -> str:
+    if genre in _covers():
+        return _covers()[genre][1]
+    if genre in TITLES:
+        return TITLES[genre]
+    return "-".join(part[:1].upper() + part[1:] for part in genre.split("-"))
+
+
+def cover_key(genre: str) -> str:
+    """ボタンのキー。絵のある5ジャンルは、これまでどおり cover0〜cover4（studio.skin の絵を使う）。"""
+    covers = _covers()
+    if genre in covers:
+        return f"cover{covers[genre][0]}"
+    return "genre_" + re.sub(r"[^a-z0-9]", "_", genre.casefold())
+
+
+def genre_css(genres) -> str:
+    """絵のないジャンルにも、ジャンルに合った柄の絵を付ける（music_app.genre_art）。"""
+    from music_app.genre_art import genre_art
+    return "".join(f'.st-key-{cover_key(genre)} button{{background-image:linear-gradient(12deg,#080910c9,transparent 66%),'
+                   f'{genre_art(genre)}!important}}'
+                   for genre in genres if not cover_key(genre).startswith("cover"))

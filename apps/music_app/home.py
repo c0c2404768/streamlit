@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 import streamlit as st
+from music_app.tip import tip
 
 from music_app.data import Catalog
 from music_app.popularity import strength_summary
@@ -11,7 +12,6 @@ SIMILAR = "pages/似ている楽曲.py"
 ANALYSES = (
     ("pages/ジャンル比較.py", "ジャンル比較", ":material/bar_chart:", "ジャンルごとに、テンポや明るさなどの特徴の分布を比べる"),
     ("pages/グループ分け.py", "グループ分け", ":material/scatter_plot:", "音の特徴が近い曲どうしを、いくつかのグループに分ける"),
-    ("pages/人気度との関係.py", "人気度との関係", ":material/insights:", "音の特徴やジャンルと人気度の関係の強さを調べる"),
 )
 
 
@@ -30,7 +30,7 @@ def render_basis(catalog: Catalog):
     st.subheader("このアプリの根拠：なぜ人気度を使わないのか")
     tracks = catalog.tracks
     if "popularity" not in tracks or tracks["popularity"].notna().sum() < 3:
-        st.caption("このデータには人気度がないため、根拠の数値は表示できません。")
+        tip("このデータには人気度がないため、根拠の数値は表示できません。")
         return
     summary = strength_summary(tracks, catalog.genre_rows)
     with st.container(border=True):
@@ -47,7 +47,6 @@ def render_basis(catalog: Catalog):
         st.markdown("**音の特徴と人気度の関係はとても弱い**ことが分かりました。"
                     "人気度で絞ると、音は好みに近いのに人気が低いだけの曲を見落としてしまいます。"
                     "そのため、このアプリは**音の特徴だけ**で似ている曲を探し、人気度は好みで絞り込む条件にとどめています。")
-        st.page_link("pages/人気度との関係.py", label="詳しい分析を見る（人気度との関係）", icon=":material/insights:")
 
 
 def render_home(catalog: Catalog, show_title: bool = True):
@@ -64,3 +63,6 @@ def render_home(catalog: Catalog, show_title: bool = True):
         st.caption("主な出典：[Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset)"
                    "（Hugging Face、BSDライセンス）。左の「調べたい曲がなかった場合は」から、曲の追加や別のCSVの読み込みもできます。")
         st.caption("東京工科大学 社会情報プロジェクト実習II　G1（入江 諒・長島 清華・小林 琉永・及川 拓海）")
+    with st.expander("人気度との関係（詳しい分析）"):
+        from music_app.popularity import render_popularity
+        render_popularity(catalog, embedded=True)

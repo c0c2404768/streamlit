@@ -34,8 +34,6 @@
 .st-key-_search_next_step{background:#172923;border:1px solid #26433a}
 [data-testid="stSidebar"] [data-testid="stPageLink"] a{padding:8px 12px}
 @media(max-width:1050px){
-.st-key-albums [data-testid="stHorizontalBlock"]{display:grid;grid-template-columns:repeat(5,minmax(136px,1fr));overflow-x:auto;padding-bottom:12px;scroll-snap-type:x proximity}
-.st-key-albums [data-testid="stColumn"]{min-width:0!important;width:100%!important;scroll-snap-align:start}
 .st-key-hero [data-testid="stForm"]{width:75%}
 }
 @media(max-width:800px){
@@ -50,3 +48,8 @@
 .st-key-ranking [data-testid="stColumn"]:last-child{grid-area:1/2}
 .st-key-ranking [data-testid="stColumn"]:nth-child(2){grid-column:1/-1}
 }
+/* おすすめ曲・ジャンル：横にスクロールして全部見られるようにする（約5.4枚ぶんが見え、次の1枚が少しのぞく） */
+.st-key-albums [data-testid="stHorizontalBlock"],.st-key-covers [data-testid="stHorizontalBlock"]{display:grid!important;grid-auto-flow:column;grid-template-columns:none!important;grid-auto-columns:max(136px,calc((100% - 64px)/5.4));gap:16px!important;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:12px;scrollbar-width:thin;scrollbar-color:#ffffff33 transparent}
+.st-key-albums [data-testid="stColumn"],.st-key-covers [data-testid="stColumn"]{min-width:0!important;width:100%!important;scroll-snap-align:start;grid-column:auto!important}
+.st-key-covers [data-testid="stHorizontalBlock"]{grid-auto-columns:max(124px,calc((100% - 64px)/5.4))}
+@media(max-width:800px){.st-key-albums [data-testid="stHorizontalBlock"],.st-key-covers [data-testid="stHorizontalBlock"]{grid-auto-columns:42%;gap:10px!important}}

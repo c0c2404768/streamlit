@@ -5,6 +5,7 @@ from urllib.parse import quote, quote_plus
 import numpy as np
 import pandas as pd
 import streamlit as st
+from music_app.tip import tip
 
 from music_app.data import CORE_FEATURES, FEATURES as ALL_FEATURES, Catalog, LABELS
 from music_app.filters import describe_filters, region_keep, render_filters, show_no_result
@@ -193,7 +194,7 @@ def show_player(track_id: str, query: str = ""):
     if re.fullmatch(r"[A-Za-z0-9]{22}", str(track_id)):
         st.iframe(spotify_embed_url(track_id), height=152)
     else:
-        st.caption("この曲は貼り付けで追加した曲で、Spotify のIDがないため、ここでは試聴できません。")
+        tip("この曲は貼り付けで追加した曲で、Spotify のIDがないため、ここでは試聴できません。")
         if query:
             st.link_button("Spotify で曲名を探して聴く", spotify_search_url(query), icon=":material/open_in_new:")
 
@@ -236,7 +237,7 @@ def order_results(pool: pd.DataFrame, order: str, top_n: int) -> pd.DataFrame:
 
 def render_similar(catalog: Catalog):
     st.title("似ている楽曲")
-    st.caption("選んだ曲と、テンポ・力強さ・明るさ・ノリの良さのバランスが近い曲を探します。")
+    tip("選んだ曲と、テンポ・力強さ・明るさ・ノリの良さのバランスが近い曲を探します。")
     tracks = catalog.tracks
     song = selected_track(tracks)
     if song is None:
@@ -275,7 +276,7 @@ def render_similar(catalog: Catalog):
     result["reason"] = [" と ".join(closest_features(base, row)) + "が近い" for _, row in result.iterrows()]
 
     st.subheader("似ている曲のランキング")
-    st.caption(describe_filters(cond))
+    tip(describe_filters(cond), "いまの絞り込み条件")
     score = "distance" if euclid else "similarity"
     # スクロールや並べ替えができない固定の表にする（順位を左端の見出しにする）
     table = (result[["rank", "track_name", "artists", "genres", "popularity", score, "reason"]]
@@ -302,7 +303,7 @@ def render_similar(catalog: Catalog):
     note = {"similar": "似ている順に並べています。",
             "popular": f"似ている上位{SIMILAR_POOL}曲を、人気度の高い順に並べています（順位は似ている順の順位）。",
             "hidden": f"似ている上位{SIMILAR_POOL}曲のうち、人気度{HIDDEN_GEM_MAX}以下の曲だけを似ている順に並べています。"}[order]
-    st.caption(f"{note}人気度は0〜100で、大きいほどよく聴かれている曲です（選んだ曲は{base_pop}）。")
+    tip(f"{note}人気度は0〜100で、大きいほどよく聴かれている曲です（選んだ曲は{base_pop}）。")
     st.page_link("pages/似ている曲の人気度.py", label="似ている曲と人気度をもっと詳しく比べる", icon=":material/compare_arrows:")
 
 
@@ -327,10 +328,10 @@ def render_similar(catalog: Catalog):
             text_color = "#1F2329" if theme == "light" else "#F4F5F7"
             st.vega_lite_chart(spec=radar_spec(radar_points(tracks, base, top3, chosen), names, chosen, text_color),
                                width="stretch")
-            st.caption("太い線が選んだ曲です。下の曲名をクリックするとその曲だけが目立ちます（Shift+クリックで複数、空いている所をクリックで元に戻る）。")
+            tip("太い線が選んだ曲です。下の曲名をクリックするとその曲だけが目立ちます（Shift+クリックで複数、空いている所をクリックで元に戻る）。")
         missing = [LABELS[f] for f in RADAR_FEATURES if f not in usable]
         if missing:
-            st.caption(f"{'・'.join(missing)}は値がない曲があるため外しています。")
+            tip(f"{'・'.join(missing)}は値がない曲があるため外しています。")
     with right:
         st.subheader("試聴")
         pick = st.selectbox("試聴する曲", result.track_id.tolist(), key="_similar_listen",

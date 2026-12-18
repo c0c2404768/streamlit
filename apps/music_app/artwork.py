@@ -16,7 +16,8 @@ import streamlit as st
 
 @st.cache_resource
 def resources():
-    return ThreadPoolExecutor(max_workers=5), OrderedDict(), Lock()
+    # おすすめ20曲のジャケットを一度に取りに行く（5だと4回に分かれて待ち時間が長くなる）
+    return ThreadPoolExecutor(max_workers=20), OrderedDict(), Lock()
 
 
 def lookup(tid):

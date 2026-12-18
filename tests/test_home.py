@@ -43,11 +43,11 @@ class HomePageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertTrue(any("曲の検索・選択" in x.value for x in app.title))
 
-    def test_popularity_page_still_opens(self):
+    def test_popularity_analysis_is_at_bottom_of_home(self):
         app = self.app().run()
-        app.switch_page("pages/人気度との関係.py").run()
         self.assertFalse(app.exception)
-        self.assertTrue(any("人気度との関係" in x.value for x in app.title))
+        self.assertIn("人気度との関係（詳しい分析）", [e.label for e in app.expander])
+        self.assertTrue(any("① まとめて見たときの関係の強さ" in x.value for x in app.subheader))
 
     def test_selected_song_box_is_gone(self):
         app = self.app()
@@ -67,7 +67,7 @@ class HomePageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         app.slider(key="_filter_pop_max").set_value(0).run()
         self.assertFalse(app.exception)
-        self.assertTrue(any("条件：人気度0以下" in x.value for x in app.caption))
+        self.assertTrue(any("条件：人気度0以下" in (x.help or "") for x in app.caption))
         self.assertTrue(app.table[0].value["人気度"].astype(int).le(0).all())
         app.slider(key="_filter_pop_max").set_value(100).run()
         app.selectbox(key="_filter_region").set_value("japan").run()
@@ -84,6 +84,18 @@ class HomePageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertTrue(any("曲の検索・選択" in x.value for x in app.title))
 
+
+    def test_home_lists_every_genre_and_follows_search_history(self):
+        app = self.app().run()
+        self.assertFalse(app.exception)
+        genres = [b for b in app.button if b.key and (b.key.startswith("cover") or b.key.startswith("genre_"))]
+        self.assertEqual([b.label for b in genres], ["Rock", "Pop", "Jazz"])  # 主要ジャンルから順に、データにある全ジャンル
+        self.assertTrue(any("人気の曲から探す" in x.value for x in app.html))
+        app.session_state["search_history"] = [{"kind": "search", "text": "Hoshino", "time": "10:00"}]
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("あなたへのおすすめ" in x.value for x in app.html))
+        self.assertTrue(any("Hoshino" in x.value and "title=" in x.value for x in app.html))
 
 if __name__ == "__main__":
     unittest.main()

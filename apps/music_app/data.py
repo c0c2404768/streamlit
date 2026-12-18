@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import streamlit as st
+from music_app.tip import tip
 
 from music_app.artist_aliases import JAPANESE_ARTIST_ALIASES
 
@@ -325,26 +326,7 @@ def catalog_for_page() -> Catalog:
         st.session_state["catalog_upload_name"] = "upload.csv"
     section = st.sidebar.expander("調べたい曲がなかった場合は", icon=":material/library_add:",
                                   expanded=st.session_state.pop("open_add_song", False))
-    paste_area, file_area = section.container(), section.container()
-    with file_area:
-        st.divider()
-        st.caption("楽曲データをまとめて入れ替える場合")
-        upload_version = st.session_state.get("catalog_upload_version", 0)
-        uploaded = st.file_uploader("楽曲ファイル（CSV・Parquet）", type=["csv", "parquet"], key=f"_catalog_upload_{upload_version}")
-        if uploaded is not None:
-            st.session_state["catalog_upload_bytes"] = uploaded.getvalue()
-            st.session_state["catalog_upload_name"] = uploaded.name
-        if st.session_state.get("catalog_upload_bytes") is not None:
-            st.caption("アップロードしたデータを使用中")
-            if st.button("標準データに戻す", key="_catalog_reset"):
-                st.session_state.pop("catalog_upload_bytes", None)
-                st.session_state.pop("catalog_upload_name", None)
-                st.session_state["catalog_upload_version"] = upload_version + 1
-                st.rerun()
-        elif os.environ.get("SPOTIFY_DATASET_PATH"):
-            st.caption("環境変数で指定したデータを使用中")
-        else:
-            st.caption("標準データ：Spotify Tracks Dataset ＋ Tunebat追加曲")
+    paste_area = section.container()
     try:
         with st.spinner("楽曲データを読み込んでいます…"):
             if st.session_state.get("catalog_upload_bytes") is not None:
@@ -369,7 +351,7 @@ def catalog_for_page() -> Catalog:
     from music_app.paste import STATE_KEY, TUNEBAT_URL, add_user_tracks, render_paste_box
     catalog = add_user_tracks(catalog, st.session_state.get(STATE_KEY, []))
     with paste_area:
-        st.caption("Tunebat（曲のテンポや明るさなどを調べられるサイト）で曲のページを開き、"
+        tip("Tunebat（曲のテンポや明るさなどを調べられるサイト）で曲のページを開き、"
                    "Ctrl+A → Ctrl+C でコピーして下に貼り付けると、その曲を追加して調べられます。")
         st.link_button("Tunebat を開く", TUNEBAT_URL, icon=":material/open_in_new:", width="stretch")
         st.page_link("pages/曲を追加する.py", label="やり方を見る（画像つき）", icon=":material/help:")

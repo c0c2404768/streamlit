@@ -2,6 +2,7 @@ import hashlib
 
 import numpy as np
 import streamlit as st
+from music_app.tip import tip
 import pandas as pd
 import plotly.graph_objects as go
 from sklearn.cluster import KMeans
@@ -230,7 +231,7 @@ with st.container(border=True):
             mood_options,
             key=mood_filter_key
         )
-        st.caption("初期状態はすべて表示です。必要に応じてムードを選んで絞り込めます。")
+        tip("初期状態はすべて表示です。必要に応じてムードを選んで絞り込めます。")
 
     with col2:
         min_bpm = int(df["tempo"].min())
@@ -522,22 +523,33 @@ else:
     st.write(f"ムードグループ：{play_track['ムード（グループ）']}")
     render_spotify_player(play_track["track_id"], play_track[TRACK_COL], play_track[ARTIST_COL])
 
+supplementary_notes = []
 if has_selected_song:
-    st.caption(
+    supplementary_notes.append(
         f"BPM範囲に合う楽曲から、選択曲との距離が近い順に各ムード最大"
         f"{MOOD_MAP_LIMIT_PER_GROUP}曲（選択曲★を含め最大75曲）を表示しています。"
     )
 elif len(filtered_df) > len(map_df):
-    st.caption(
+    supplementary_notes.append(
         f"BPM範囲に合う楽曲から各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲"
         "（合計最大75曲）を表示しています。"
     )
 elif selected_mood != "すべて表示":
-    st.caption(
+    supplementary_notes.append(
         f"「{selected_mood}」とBPM範囲に合う楽曲を表示しています。"
     )
 if selected_song is not None:
-    st.caption("★は「曲の検索・選択」で選んだ曲です。")
+    supplementary_notes.append("★は「曲の検索・選択」で選んだ曲です。")
+if has_selected_song and len(filtered_df) > DISPLAY_RESULT_LIMIT:
+    supplementary_notes.append(
+        f"値が近い順に上位{DISPLAY_RESULT_LIMIT}曲を表示しています。"
+    )
+elif len(filtered_df) > DISPLAY_RESULT_LIMIT:
+    supplementary_notes.append(
+        f"該当曲一覧は先頭{DISPLAY_RESULT_LIMIT}曲まで表示しています。条件を追加すると絞り込めます。"
+    )
+if supplementary_notes:
+    tip(supplementary_notes)
 
 result_title = "選択曲に値が近い楽曲" if has_selected_song else "該当する楽曲"
 st.subheader(f"{result_title}（該当: {len(filtered_df):,}曲）")
@@ -620,11 +632,6 @@ st.dataframe(
 )
 if len(table_results) > len(search_results):
     st.caption("上位100曲に加え、選択中の曲も一覧に表示しています。")
-elif has_selected_song and len(filtered_df) > DISPLAY_RESULT_LIMIT:
-    st.caption(f"値が近い順に上位{DISPLAY_RESULT_LIMIT}曲を表示しています。")
-elif len(filtered_df) > DISPLAY_RESULT_LIMIT:
-    st.caption(f"該当曲一覧は先頭{DISPLAY_RESULT_LIMIT}曲まで表示しています。条件を追加すると絞り込めます。")
-
 st.divider()
 
 # ---------------------------------------------------------
@@ -638,24 +645,21 @@ st.markdown("""
 
 c1, c2, c3 = st.columns(3)
 with c1:
-    st.markdown("### バラード・チル系")
-    st.caption("静かで落ち着いた雰囲気の楽曲")
+    st.markdown("### バラード・チル系", help="静かで落ち着いた雰囲気の楽曲")
     st.markdown("""
 - **特徴:** Energy（激しさ）・Valence（明るさ）ともに低く、テンポもゆったりめ。
 - **おすすめシーン:** 夜のリラックスタイム、作業用BGM、静かに聴き入りたい時。
 """)
 
 with c2:
-    st.markdown("### ポップ・ハッピー系")
-    st.caption("メロディーが明るく気分が上がる楽曲")
+    st.markdown("### ポップ・ハッピー系", help="メロディーが明るく気分が上がる楽曲")
     st.markdown("""
 - **特徴:** Valence（明るさ）と Danceability（踊りやすさ）が最も高く、軽快なリズム。
 - **おすすめシーン:** ドライブ、朝の通勤・通学、楽しい気分になりたい時。
 """)
 
 with c3:
-    st.markdown("### ロック・エナジー系")
-    st.caption("スピード感や激しさが前面に出ている楽曲")
+    st.markdown("### ロック・エナジー系", help="スピード感や激しさが前面に出ている楽曲")
     st.markdown("""
 - **特徴:** Energy（激しさ）と BPM（テンポ）が非常に高く、力強いサウンド。
 - **おすすめシーン:** 運動・ワークアウト、気分を奮い立たせたい時。

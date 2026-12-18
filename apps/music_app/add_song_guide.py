@@ -5,6 +5,7 @@
 import base64
 
 import streamlit as st
+from music_app.tip import tip
 
 from music_app.data import catalog_for_page
 from music_app.paste import STATE_KEY, TUNEBAT_URL, added_tracks_json, load_added_tracks, render_paste_box
@@ -181,7 +182,7 @@ def render_save_box():
 def render_add_song():
     catalog = catalog_for_page()
     st.title("調べたい曲がなかった場合は")
-    st.caption("このサイトのデータにない曲は、Tunebat（曲のテンポや明るさなどを調べられるサイト）の曲ページを"
+    tip("このサイトのデータにない曲は、Tunebat（曲のテンポや明るさなどを調べられるサイト）の曲ページを"
                "コピーして貼り付けると、追加して調べられます。")
     st.link_button("Tunebat を開く", TUNEBAT_URL, icon=":material/open_in_new:", type="primary")
 
@@ -190,7 +191,7 @@ def render_add_song():
         with st.container(border=True):
             st.markdown(f"**{number}. {title}**")
             st.html(picture(draw(), alt))
-    st.caption("図は操作の流れを分かりやすくしたイメージです。実際の Tunebat の画面とは見た目が少し違います。")
+    tip("図は操作の流れを分かりやすくしたイメージです。実際の Tunebat の画面とは見た目が少し違います。")
 
     st.subheader("ここに貼り付ける")
     render_paste_box(catalog, key="_page_paste")
