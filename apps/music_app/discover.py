@@ -5,7 +5,6 @@ from music_app.artwork import artwork, tile, byline
 from music_app.selection import select_track
 from music_app.history import record_pick, record_search, _entries as history_entries
 from music_app.recommend import recommend, reason
-from music_app.genre_names import GENRE_JA
 from music_app.genre_covers import cover_key, genre_css, genre_title, genre_order
 
 SEARCH = "pages/曲の検索・選択.py"
@@ -30,8 +29,7 @@ def recommendations(catalog):
     signature = (len(catalog.tracks), tuple((r["kind"], r.get("track_id"), r["text"]) for r in entries[-8:]))
     saved = st.session_state.get("_home_recommend")
     if not saved or saved[0] != signature:
-        from music_app.similar import standardized_matrix
-        songs, personal = recommend(catalog.tracks, entries, standardized_matrix(catalog.tracks))
+        songs, personal = recommend(catalog.tracks, entries)
         saved = (signature, songs[["track_id", "track_name", "artists"]].reset_index(drop=True), personal)
         st.session_state["_home_recommend"] = saved
     return saved[1], saved[2]
@@ -79,7 +77,6 @@ def launch(catalog):
         st.html(f'<style>{genre_css(genres)}</style><div class="section-title">ジャンルから探す</div>')
         with st.container(key="covers"):
             for col, genre in zip(st.columns(len(genres)), genres):
-                if col.button(genre_title(genre), key=cover_key(genre), width="stretch",
-                              help=GENRE_JA.get(genre)):
+                if col.button(genre_title(genre), key=cover_key(genre), width="stretch"):
                     st.session_state.update(pending_search_genre=genre, _search_region="all")
                     st.switch_page(SEARCH)

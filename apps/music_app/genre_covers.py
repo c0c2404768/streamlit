@@ -48,6 +48,5 @@ def genre_css(genres) -> str:
         rules.append(
             f'.st-key-{key} button{{background-image:linear-gradient(12deg,#080910c9,transparent 66%),'
             f'radial-gradient(circle at 82% 28%,hsl({(hue + 40) % 360} 85% 72% / .85) 0 14%,transparent 15%),'
-            f'repeating-radial-gradient(circle at 82% 28%,transparent 0 9px,hsl({hue} 70% 80% / .12) 10px 11px),'
             f'linear-gradient(115deg,hsl({hue} 55% 22%),hsl({(hue + 30) % 360} 70% 48%))!important}}')
     return "".join(rules)
