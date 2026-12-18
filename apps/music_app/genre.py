@@ -10,13 +10,13 @@ from music_app.data import ADDED_GENRE_SOURCES, Catalog, LABELS, UNITS
 from music_app.selection import selected_track
 
 DEFAULT_GENRES = ("j-pop", "rock", "jazz")
-GENRE_COLORS = {"j-pop": "#2E7D6B", "rock": "#326487", "jazz": "#737934"}
-OTHER_COLORS = ("#746294", "#197887", "#945769", "#50678A", "#598241", "#875686",
-                "#286654", "#576175", "#805446", "#537679", "#53632C", "#784E60")
+GENRE_COLORS = {"j-pop": "#5AB2FF", "rock": "#F77991", "jazz": "#E9CB62"}
+OTHER_COLORS = ("#37CDB2", "#B4A3F2", "#B2D775", "#EBA8D7", "#4FD6EF",
+                "#CE98FF", "#7DBDE1", "#A9B88C", "#E2BA99", "#D5CFE6", "#ABB8CB", "#77B18A")
 NEAR_DIFFERENCE = {"tempo": 3.0, "duration_min": 0.15}
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=16)
 def genre_statistics(rows: pd.DataFrame, features: tuple[str, ...]) -> pd.DataFrame:
     parts = []
     for feature in features:
@@ -71,16 +71,8 @@ def format_value(value: float, feature: str) -> str:
     if feature == "tempo":
         return f"{value:.0f} BPM"
     if feature == "duration_min":
-        return f"{value:.2f}".rstrip("0").rstrip(".") + "分"
+        return f"{value:.1f}分"
     return f"{value:.0%}"
-
-
-def format_interval(start, end, feature):
-    if feature == "tempo":
-        return f"{start:g}〜{end:g} BPM"
-    if feature == "duration_min":
-        return f"{start:g}〜{end:g}分"
-    return f"{start * 100:.0f}〜{end * 100:.0f}%"
 
 
 def distribution_bins(rows: pd.DataFrame, feature: str, song_value: float | None):
@@ -107,14 +99,12 @@ def distribution_bins(rows: pd.DataFrame, feature: str, song_value: float | None
         counts, _ = np.histogram(group[feature], bins=edges)
         for index, count in enumerate(counts):
             start, end = max(0, edges[index]), edges[index + 1]
-            closed = index == len(counts) - 1
             points.append({
-                "start": start, "end": end, "closed": closed,
                 "genre": genre,
                 "mid": centers[index],
                 "share": count / len(group),
                 "count": int(count),
-                "interval": format_interval(start, end, feature),
+                "interval": f"{format_value(start, feature)} ～ {format_value(end, feature)}",
             })
     return pd.DataFrame(points), [low, high]
 
@@ -148,15 +138,8 @@ def comparison_takeaway(typical: pd.Series, feature: str) -> str | None:
     return f"比べた中では **{low_text}** が「{low}」寄り、**{high_text}** が「{high}」寄りです。"
 
 
-def pick_dot():
-    selected = st.session_state["_genre_chart"]["selection"]["band"]
-    if selected:
-        point = selected[-1]
-        st.session_state["_genre_explore"] = point["genre"]
-        st.session_state["_genre_band"] = point["interval"]
-
-
-def render_distribution(points, domain, colors, feature, song_value):
+def render_distribution(rows, colors, feature, song_value):
+    points, domain = distribution_bins(rows, feature, song_value)
     tick_format = {"tempo": ".0f", "duration_min": ".1f"}.get(feature, ".0%")
     axis_unit = {"tempo": "BPM", "duration_min": "分"}.get(feature, "%")
     scale = {"domain": domain, "nice": False}
@@ -165,22 +148,18 @@ def render_distribution(points, domain, colors, feature, song_value):
         "title": f"{LABELS[feature]}（{axis_unit}）",
         "axis": {
             "values": points.mid.unique().tolist(), "format": tick_format,
-            "grid": False, "domainColor": "#80978D", "tickColor": "#80978D",
-            "labelFontSize": 15, "labelColor": "#263D35", "labelSeparation": 12,
-            "titleFontSize": 16, "titleColor": "#263D35", "titlePadding": 16,
-            "labelPadding": 8, "labelOverlap": "greedy", "labelFlush": False,
+            "grid": True, "gridColor": "#7C8793", "gridOpacity": 0.32,
+            "labelPadding": 8, "labelOverlap": "greedy",
         },
     }
     y = {
         "field": "genre", "type": "nominal", "sort": list(colors), "title": None,
-        "axis": {"grid": True, "gridColor": "#D3DDD8", "domain": False,
-                 "labelFontSize": 16, "labelFontWeight": 600, "labelColor": "#203C33",
-                 "labelPadding": 16, "labelOverlap": False, "ticks": False},
+        "axis": {"grid": True, "gridColor": "#7C8793", "gridOpacity": 0.24,
+                 "labelPadding": 8, "labelOverlap": False, "ticks": False},
     }
     layers = [
         {
-            "name": "dots",
-            "mark": {"type": "point", "filled": True, "opacity": 1, "cursor": "pointer"},
+            "mark": {"type": "point", "filled": True, "opacity": 0.88},
             "encoding": {
                 "x": x,
                 "y": y,
@@ -190,7 +169,7 @@ def render_distribution(points, domain, colors, feature, song_value):
                 },
                 "size": {
                     "field": "share", "type": "quantitative", "legend": None,
-                    "scale": {"domain": [0, 1], "range": [16, 1764]},
+                    "scale": {"domain": [0, 1], "range": [0, 1250]},
                 },
                 "tooltip": [
                     {"field": "genre", "title": "ジャンル"},
@@ -202,8 +181,8 @@ def render_distribution(points, domain, colors, feature, song_value):
         },
     ]
     if song_value is not None:
-        orange = "#C55A11"
-        layers.insert(0, {
+        orange = "#C76019"
+        layers.append({
             "data": {"values": [{"song": song_value}]},
             "mark": {"type": "rule", "color": orange, "strokeDash": [7, 4], "strokeWidth": 3},
             "encoding": {"x": {**x, "field": "song"}},
@@ -211,72 +190,16 @@ def render_distribution(points, domain, colors, feature, song_value):
         align_right = song_value > sum(domain) / 2
         layers.append({
             "data": {"values": [{"song": song_value, "label": f"基準曲 {format_value(song_value, feature)}"}]},
-            "mark": {"type": "text", "color": orange, "fontWeight": "bold", "fontSize": 16,
+            "mark": {"type": "text", "color": orange, "fontWeight": "bold", "fontSize": 13,
                      "align": "right" if align_right else "left", "baseline": "bottom",
                      "dx": -8 if align_right else 8, "dy": -8},
             "encoding": {"x": {**x, "field": "song"}, "y": {"value": 0},
                          "text": {"field": "label"}},
         })
-    chart = {
-        "height": max(192, len(colors) * 64), "layer": layers,
-        "config": {"view": {"stroke": None}},
-        "params": [{"name": "band", "views": ["dots"],
-                    "select": {"type": "point", "fields": ["genre", "interval"], "toggle": False}}],
-    }
-    st.vega_lite_chart(points, chart, width="stretch", key="_genre_chart", on_select=pick_dot)
-
-
-def tracks_in_band(rows, feature, point):
-    values = rows[feature]
-    upper = values.le(point.end) if point.closed else values.lt(point.end)
-    matches = rows.loc[rows.track_genre.eq(point.genre) & values.ge(point.start) & upper]
-    return matches.sort_values(feature, kind="stable")
-
-
-def render_explorer(rows, points, choices, feature, search_page):
-    # 選択専用の2欄に限定し、曲名検索のカーソルは変えない。
-    st.html("""
-        <style>
-        :is(.st-key-_genre_explore, .st-key-_genre_band) [data-baseweb="select"],
-        :is(.st-key-_genre_explore, .st-key-_genre_band) [data-baseweb="select"] * {
-            cursor: pointer !important;
-            caret-color: transparent !important;
-        }
-        </style>
-    """)
-    picker, ranges, action = st.columns([2, 3, 2], gap="small", vertical_alignment="bottom")
-    with picker:
-        explore = st.selectbox("探すジャンル", choices, key="_genre_explore", filter_mode=None)
-    options = points.loc[points.genre.eq(explore)]
-    with ranges:
-        bands = ["すべて", *options.interval]
-        if st.session_state.get("_genre_band") not in bands:
-            st.session_state.pop("_genre_band", None)
-        interval = st.selectbox(f"{LABELS[feature]}の範囲", bands, key="_genre_band", filter_mode=None)
-    if interval == "すべて":
-        with action:
-            if st.button(f"{explore} の曲を検索", key="_genre_open_tracks", type="primary",
-                         icon=":material/arrow_forward:", icon_position="right", width="stretch"):
-                st.session_state["pending_search_genre"] = explore
-                st.switch_page(search_page)
-        return explore
-
-    point = options.loc[options.interval.eq(interval)].iloc[0]
-    matches = tracks_in_band(rows, feature, point)
-    labels = {row.track_id: f"{row.track_name} / {row.artists}　{format_value(getattr(row, feature), feature)}"
-              for row in matches.itertuples()}
-    with action:
-        st.markdown(f"**{len(matches):,} 曲**（{point.share:.1%}）")
-    results, choose = st.columns([5, 2], vertical_alignment="bottom")
-    with results:
-        track_id = st.selectbox("候補から曲を選ぶ", list(labels), format_func=labels.get,
-                                key="_genre_candidate", index=None, placeholder="曲名・アーティスト名で絞り込み")
-    with choose:
-        if st.button("基準曲にする", type="primary", disabled=track_id is None,
-                     key="_genre_select_track", width="stretch"):
-            st.session_state["selected_track_id"] = track_id
-            st.rerun()
-    return explore
+    chart = {"height": max(200, len(colors) * 56), "layer": layers}
+    if song_value is not None:
+        chart["padding"] = {"top": 24, "right": 8, "bottom": 8, "left": 8}
+    st.vega_lite_chart(points.loc[points["count"].gt(0)], chart, width="stretch")
 
 
 def song_position(values: pd.Series, value: float, feature: str) -> str:
@@ -377,23 +300,28 @@ def render_genre_comparison(catalog: Catalog):
 
     colors = comparison_colors(choices)
     rows = catalog.genre_rows.loc[catalog.genre_rows.track_genre.isin(choices),
-                                  ["track_genre", "track_id", "track_name", "artists", feature]].dropna(subset=[feature])
+                                  ["track_genre", feature]].dropna(subset=[feature])
     song_value = song.get(feature) if song else None
     if rows.empty:
         st.info("選んだジャンルには、この特徴のデータがありません。")
-        points = pd.DataFrame(columns=["genre", "interval"])
     else:
         available = set(rows.track_genre)
         missing = [genre for genre in choices if genre not in available]
-        points, domain = distribution_bins(rows, feature, song_value)
-        points = points.loc[points["count"].gt(0)]
-        with st.container(gap="small"):
+        with st.container(border=True):
             if song and song_value is None:
                 st.caption("選んだ曲には、この特徴の値が収録されていません。")
-            st.caption("点を選ぶと、その範囲の曲を探せます。点の大きさはジャンル内の曲の割合です。")
-            render_distribution(points, domain, colors, feature, song_value)
+            render_distribution(rows, colors, feature, song_value)
             if missing:
                 st.caption("この特徴のデータがないジャンル：" + "、".join(missing))
 
-    explore = render_explorer(rows, points, choices, feature, search_page)
+    picker, action = st.columns([3, 2], gap="small", vertical_alignment="bottom")
+    with picker:
+        explore = st.selectbox("曲を探したいジャンル", choices, key="_genre_explore")
+    with action:
+        open_tracks = st.button(f"{explore} の曲を検索", key="_genre_open_tracks", type="primary",
+                                icon=":material/arrow_forward:", icon_position="right", width="stretch")
+    if open_tracks:
+        st.session_state["pending_search_genre"] = explore
+        st.switch_page(search_page)
+
     render_details(catalog, choices, feature, explore, song_value)
