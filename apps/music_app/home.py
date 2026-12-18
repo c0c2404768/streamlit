@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from music_app.data import Catalog
+from music_app.history import record_search
 from music_app.popularity import strength_summary
 from music_app.selection import selected_track
 
@@ -37,6 +38,7 @@ def render_home_search():
         # 検索ページに今の言葉を渡し、前に選んだ絞り込みは外して、1ページ目から表示する
         st.session_state.update({"_search_query": query.strip(), "_search_genre": "__all__", "search_genre": "__all__",
                                  "_search_region": "all", "_search_page": 1, "_search_only_added": False})
+        record_search(query)
         st.switch_page(SEARCH)
 
 
