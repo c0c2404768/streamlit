@@ -505,6 +505,25 @@ class PageTests(unittest.TestCase):
         self.assertIsNone(app.session_state["_group_play_track_id"])
         self.assertTrue(any("点をクリックすると" in item.value for item in app.info))
 
+    def test_group_result_selection_highlights_and_plays_on_map(self):
+        app = self.app()
+        app.session_state["selected_track_id"] = COMEDY
+        app.switch_page("pages/グループ分け.py").run()
+        self.assertFalse(app.exception)
+
+        app.session_state["_group_table_selected_track_id"] = GHOST
+        app.run()
+
+        traces = plotly_traces(app)
+        selected_trace = next(trace for trace in traces if trace.get("ids") == [GHOST])
+        self.assertEqual(selected_trace["name"], "一覧から選択中の曲")
+        self.assertEqual(selected_trace["marker"]["symbol"], "diamond")
+        self.assertEqual(app.session_state["_group_play_track_id"], GHOST)
+        self.assertLessEqual(
+            sum(len(trace.get("ids", [])) for trace in traces),
+            75,
+        )
+
     def test_unknown_genre_song_can_be_compared_without_invented_values(self):
         raw = fixture()
         extra = raw.iloc[:1].copy()
