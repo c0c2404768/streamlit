@@ -107,7 +107,7 @@ def test_summary_text_compares_with_the_average():
     assert summary_text(3, 65, 45) == ("似た特徴をもつ3曲の平均人気度と比べて、20 の差があります。"
                                        "あなたが選んだ曲は、似た特徴をもつ曲の中でもかなり人気のある曲です。")
     assert "の中でも人気のある曲です。" in summary_text(3, 48, 45)
-    assert "人気度がやや低いようです。" in summary_text(3, 41, 45)
+    assert "人気度と近い値です。" in summary_text(3, 41, 45)
     assert summary_text(3, 30, 45).startswith("似た特徴をもつ3曲の平均人気度と比べて、15 の差があります。")
     assert "人気度が低いようです。" in summary_text(3, 30, 45)
     assert "ほぼ同じです" in summary_text(3, 45.2, 45)
