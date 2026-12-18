@@ -292,7 +292,10 @@ def apply_japanese_names(catalog: Catalog, names: dict[str, str] | None = None) 
     return Catalog(genre_rows, tracks, catalog.features, report)
 
 
-@st.cache_data(show_spinner=False)
+# 大きな楽曲データは st.cache_resource で全員が同じものを共有する（st.cache_data だと再表示のたびに
+# 約80MBのコピーが作られ、複数人で使うとメモリが足りなくなってアプリが止まるため）。
+# 共有しているので、返したデータは書き換えないこと（変えるときは .copy() してから）。
+@st.cache_resource(show_spinner=False, max_entries=2)
 def load_catalog(source: str, modified: int | None = None, supplement_stamp: int | None = None,
                  source_label: str = "Spotify Tracks Dataset") -> Catalog:
     if source == DATASET_URL:
@@ -310,7 +313,7 @@ def load_catalog(source: str, modified: int | None = None, supplement_stamp: int
     return apply_japanese_names(catalog)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False, max_entries=4)  # アップロードごとに残り続けないよう上限を付ける
 def load_uploaded_catalog(content: bytes, file_name: str = "upload.csv") -> Catalog:
     return apply_japanese_names(prepare_catalog(read_table_bytes(content, file_name)))
 
