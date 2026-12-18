@@ -468,7 +468,7 @@ class PageTests(unittest.TestCase):
         extra["duration_ms"] = float("nan")
         pd.concat([raw, extra], ignore_index=True).to_csv(self.path, index=False)
         app = self.app()
-        app.checkbox(key="_search_only_added").check().run()
+        app.run()
         app.text_input(key="_search_query").set_value("竹内まりや").run()
         self.assertEqual(len([b for b in app.button if str(b.key).startswith("_pick_")]), 1)
         pick_track(app, "new-track")
@@ -485,7 +485,6 @@ class PageTests(unittest.TestCase):
         self.assertTrue(any("この特徴の値が収録されていません" in x.value for x in app.caption))
         app.button(key="_genre_open_tracks").click().run()
         self.assertFalse(app.exception)
-        self.assertFalse(app.checkbox(key="_search_only_added").value)
         self.assertEqual(app.session_state["selected_track_id"], "new-track")
 
     def test_unselected_and_bad_csv_are_explained(self):

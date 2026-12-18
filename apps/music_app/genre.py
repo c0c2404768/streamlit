@@ -10,13 +10,13 @@ from music_app.data import ADDED_GENRE_SOURCES, Catalog, LABELS, UNITS
 from music_app.selection import selected_track
 
 DEFAULT_GENRES = ("j-pop", "rock", "jazz")
-GENRE_COLORS = {"j-pop": "#2E7D6B", "rock": "#326487", "jazz": "#737934"}
+GENRE_COLORS = {"j-pop": "#52e6b2", "rock": "#72b3ff", "jazz": "#d6aeff"}
 OTHER_COLORS = ("#746294", "#197887", "#945769", "#50678A", "#598241", "#875686",
                 "#286654", "#576175", "#805446", "#537679", "#53632C", "#784E60")
 NEAR_DIFFERENCE = {"tempo": 3.0, "duration_min": 0.15}
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=16)
 def genre_statistics(rows: pd.DataFrame, features: tuple[str, ...]) -> pd.DataFrame:
     parts = []
     for feature in features:
@@ -166,15 +166,15 @@ def render_distribution(points, domain, colors, feature, song_value):
         "axis": {
             "values": points.mid.unique().tolist(), "format": tick_format,
             "grid": False, "domainColor": "#80978D", "tickColor": "#80978D",
-            "labelFontSize": 15, "labelColor": "#263D35", "labelSeparation": 12,
-            "titleFontSize": 16, "titleColor": "#263D35", "titlePadding": 16,
+            "labelFontSize": 15, "labelColor": "#e6ebf2", "labelSeparation": 12,
+            "titleFontSize": 16, "titleColor": "#e6ebf2", "titlePadding": 16,
             "labelPadding": 8, "labelOverlap": "greedy", "labelFlush": False,
         },
     }
     y = {
         "field": "genre", "type": "nominal", "sort": list(colors), "title": None,
-        "axis": {"grid": True, "gridColor": "#D3DDD8", "domain": False,
-                 "labelFontSize": 16, "labelFontWeight": 600, "labelColor": "#203C33",
+        "axis": {"grid": True, "gridColor": "#393d47", "domain": False,
+                 "labelFontSize": 16, "labelFontWeight": 600, "labelColor": "#f4f6f8",
                  "labelPadding": 16, "labelOverlap": False, "ticks": False},
     }
     layers = [
@@ -202,7 +202,7 @@ def render_distribution(points, domain, colors, feature, song_value):
         },
     ]
     if song_value is not None:
-        orange = "#C55A11"
+        orange = "#ffae69"
         layers.insert(0, {
             "data": {"values": [{"song": song_value}]},
             "mark": {"type": "rule", "color": orange, "strokeDash": [7, 4], "strokeWidth": 3},
@@ -233,7 +233,11 @@ def tracks_in_band(rows, feature, point):
     return matches.sort_values(feature, kind="stable")
 
 
-def render_explorer(rows, points, choices, feature, search_page):
+def request_search(genre):
+    st.session_state["pending_search_genre"] = genre
+
+
+def render_explorer(rows, points, choices, feature):
     # 選択専用の2欄に限定し、曲名検索のカーソルは変えない。
     st.html("""
         <style>
@@ -255,10 +259,9 @@ def render_explorer(rows, points, choices, feature, search_page):
         interval = st.selectbox(f"{LABELS[feature]}の範囲", bands, key="_genre_band", filter_mode=None)
     if interval == "すべて":
         with action:
-            if st.button(f"{explore} の曲を検索", key="_genre_open_tracks", type="primary",
-                         icon=":material/arrow_forward:", icon_position="right", width="stretch"):
-                st.session_state["pending_search_genre"] = explore
-                st.switch_page(search_page)
+            st.button(f"{explore} の曲を検索", key="_genre_open_tracks", type="primary",
+                      icon=":material/arrow_forward:", icon_position="right", width="stretch",
+                      on_click=request_search, args=(explore,))
         return explore
 
     point = options.loc[options.interval.eq(interval)].iloc[0]
@@ -276,6 +279,9 @@ def render_explorer(rows, points, choices, feature, search_page):
                      key="_genre_select_track", width="stretch"):
             st.session_state["selected_track_id"] = track_id
             st.rerun()
+    if track_id is not None:
+        from music_app.artwork import tile, artwork
+        st.html(tile(matches.loc[matches.track_id.eq(track_id)].iloc[0], artwork([track_id])))
     return explore
 
 
@@ -331,6 +337,8 @@ def render_details(catalog, choices, feature, explore, song_value):
 
 
 def render_genre_comparison(catalog: Catalog):
+    if "pending_search_genre" in st.session_state:
+        st.switch_page("pages/曲の検索・選択.py")
     st.title("ジャンル比較")
     genres = sorted(catalog.genre_rows.track_genre.unique())
     if not genres:
@@ -395,5 +403,5 @@ def render_genre_comparison(catalog: Catalog):
             if missing:
                 st.caption("この特徴のデータがないジャンル：" + "、".join(missing))
 
-    explore = render_explorer(rows, points, choices, feature, search_page)
+    explore = render_explorer(rows, points, choices, feature)
     render_details(catalog, choices, feature, explore, song_value)

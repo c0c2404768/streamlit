@@ -18,7 +18,7 @@ EXTRA_LABELS = {
 BIN_FEATURES = ("instrumentalness", "danceability", "speechiness", "loudness", "energy", "valence",
                 "acousticness", "liveness", "tempo", "duration_min")
 MIN_COUNT = 30   # 曲数がこれより少ない区間は、平均がぶれやすいので出さない
-BLUE, RED = "#1f77b4", "#d62728"
+BLUE, RED = "#48dcb4", "#ff977b"
 
 
 def label(feature: str) -> str:
@@ -35,7 +35,7 @@ def numeric_features(tracks: pd.DataFrame) -> pd.DataFrame:
     return table.apply(pd.to_numeric, errors="coerce")
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=4)
 def correlation_table(tracks: pd.DataFrame) -> pd.Series:
     """各項目と人気度の相関係数。関係の強い順（絶対値の大きい順）に並べる。"""
     table = numeric_features(tracks)
@@ -70,7 +70,7 @@ def correlation_ratio(genre_rows: pd.DataFrame) -> float:
     return float(np.sqrt(between / total))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=4)
 def strength_summary(tracks: pd.DataFrame, genre_rows: pd.DataFrame) -> dict[str, float]:
     table = numeric_features(tracks)
     usable = [c for c in ALL_FEATURES if c in table and table[c].nunique(dropna=True) > 1]
@@ -83,7 +83,7 @@ def strength_summary(tracks: pd.DataFrame, genre_rows: pd.DataFrame) -> dict[str
     }
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=32)
 def bin_table(tracks: pd.DataFrame, feature: str, bins: int = 10, min_count: int = MIN_COUNT) -> pd.DataFrame:
     """feature を等間隔の区間に分け、区間ごとの平均人気度を出す（全曲と、人気度0を除いた場合）。"""
     table = numeric_features(tracks)[["popularity", feature]].dropna()
@@ -137,7 +137,7 @@ def render_popularity(catalog: Catalog):
         chart_data["向き"] = np.where(chart_data["相関係数"] >= 0, "プラス", "マイナス")
         order = chart_data["項目"].tolist()
         bars = alt.Chart(chart_data).mark_bar().encode(
-            x=alt.X("相関係数:Q", title="相関係数（青：プラス　赤：マイナス）"),
+            x=alt.X("相関係数:Q", title="相関係数（緑：プラス　オレンジ：マイナス）"),
             y=alt.Y("項目:N", sort=order, title=None, axis=alt.Axis(labelLimit=220)),
             color=alt.Color("向き:N", scale=alt.Scale(domain=["プラス", "マイナス"], range=[BLUE, RED]), legend=None),
             tooltip=["項目", alt.Tooltip("相関係数:Q", format="+.3f")],

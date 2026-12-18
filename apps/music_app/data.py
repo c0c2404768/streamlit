@@ -313,7 +313,7 @@ def load_catalog(source: str, modified: int | None = None, supplement_stamp: int
     return apply_japanese_names(catalog)
 
 
-@st.cache_resource(show_spinner=False, max_entries=4)  # アップロードごとに残り続けないよう上限を付ける
+@st.cache_resource(show_spinner=False, max_entries=2)  # アップロードごとに残り続けないよう上限を付ける
 def load_uploaded_catalog(content: bytes, file_name: str = "upload.csv") -> Catalog:
     return apply_japanese_names(prepare_catalog(read_table_bytes(content, file_name)))
 

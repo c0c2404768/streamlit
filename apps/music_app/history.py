@@ -50,7 +50,7 @@ def render_history(catalog):
 
     title, note = st.columns([2, 3], vertical_alignment="bottom")
     title.title("検索履歴")
-    note.html('<div style="text-align:right;font-size:.75rem;color:#777;line-height:1.4;white-space:nowrap">'
+    note.html('<div style="text-align:right;font-size:.75rem;color:#b1b5bf;line-height:1.4;white-space:normal">'
               "※ ページを再読み込みすると、履歴は消えます</div>")
     st.caption("検索した言葉と、選んだ曲の記録です。押すと、もう一度検索したり、その曲を選び直したりできます。")
     words, songs = searches(), picks()
@@ -77,10 +77,15 @@ def render_history(catalog):
         st.subheader("選んだ曲")
         if not songs:
             st.caption("まだありません。")
+        from music_app.artwork import artwork, tile, byline
+        images = artwork([song["track_id"] for song in songs[:10]])
+        if songs:
+            st.html(byline())
         for number, row in enumerate(songs):
             with st.container(border=True, key=f"_history_song_{number}"):
                 text, button = st.columns([3, 2], vertical_alignment="center")
-                text.markdown(f"**{row['text']}**  \n:gray[{row['artists']}　{row['time']}]")
+                text.markdown(tile(dict(row, track_name=row["text"]), images), unsafe_allow_html=True)
+                text.caption(row["time"])
                 exists = catalog.tracks.track_id.eq(row["track_id"]).any()
                 if button.button("この曲を選ぶ", key=f"_history_pick_{number}", icon=":material/check:", width="stretch",
                                  disabled=not exists, help=None if exists else "追加した曲は、サイトを開き直すと消えています"):
