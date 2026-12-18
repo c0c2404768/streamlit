@@ -66,7 +66,10 @@ class HistoryPageTests(unittest.TestCase):
         app.switch_page("pages/似ている曲の人気度.py").run()
         self.assertFalse(app.exception)
         self.assertFalse(any(x.key == "_compare_listen" for x in app.selectbox))  # 下の試聴欄はない
-        self.assertGreaterEqual(len(app.get("popover")), 3)  # 3曲それぞれに「聴く」
+        listen = [b for b in app.button if str(b.key).startswith("_listen_")]
+        self.assertGreaterEqual(len(listen), 4)  # 3曲と、選んだ曲に「聴く」
+        listen[0].click().run()  # 押すと、画面の中央にプレーヤーが開く
+        self.assertFalse(app.exception)
 
 
 if __name__ == "__main__":
