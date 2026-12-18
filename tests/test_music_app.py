@@ -1,4 +1,5 @@
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import sys
@@ -305,6 +306,37 @@ class PageTests(unittest.TestCase):
         self.assertFalse(any("選択中の曲:" in item.value for item in app.info))
         self.assertFalse(any(item.key == "_group_keyword" for item in app.text_input))
         self.assertEqual(app.selectbox(key="_group_mood_filter").value, "すべて表示")
+
+    def test_group_map_hover_details_and_point_limit(self):
+        app = self.app()
+        app.session_state["selected_track_id"] = COMEDY
+        app.switch_page("pages/グループ分け.py").run()
+
+        self.assertFalse(app.exception)
+        chart = app.get("plotly_chart")[0]
+        figure = json.loads(chart.proto.spec)
+        counts = {}
+        selected_points = []
+        for trace in figure["data"]:
+            for point in trace.get("customdata", []):
+                counts[point[3]] = counts.get(point[3], 0) + 1
+                if point[8].startswith("★"):
+                    selected_points.append(point)
+
+        self.assertTrue(counts)
+        self.assertLessEqual(max(counts.values()), 25)
+        self.assertLessEqual(sum(counts.values()), 75)
+        self.assertEqual(len(selected_points), 1)
+        self.assertEqual(selected_points[0][0], COMEDY)
+        hovertemplate = next(trace["hovertemplate"] for trace in figure["data"])
+        for detail in ("ムードグループ", "Valence", "Energy", "BPM", "Danceability", ".3f", ".1f"):
+            self.assertIn(detail, hovertemplate)
+        self.assertTrue(any("試聴ソース：Spotify" in item.value for item in app.caption))
+
+        app.session_state["selected_track_id"] = "full-width"
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("楽曲IDがない、または無効" in item.value for item in app.info))
 
     def test_unknown_genre_song_can_be_compared_without_invented_values(self):
         raw = fixture()

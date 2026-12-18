@@ -1,8 +1,9 @@
 """及川担当：似ている楽曲の計算・表示、比較グラフ、試聴リンク。"""
+from urllib.parse import quote_plus
+
 import numpy as np
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 from music_app.data import CORE_FEATURES, FEATURES as ALL_FEATURES, Catalog, LABELS
 from music_app.filters import describe_filters, render_filters, show_no_result
@@ -156,6 +157,26 @@ def spotify_embed_url(track_id: str) -> str:
     return f"https://open.spotify.com/embed/track/{track_id}"
 
 
+def render_spotify_player(track_id, track_name, artists):
+    """Spotify埋め込みプレイヤーと、再生できない場合のSpotifyリンクを表示する。"""
+    track_id = "" if pd.isna(track_id) else str(track_id).strip()
+    title = "" if pd.isna(track_name) else str(track_name).strip()
+    artist = "" if pd.isna(artists) else str(artists).strip()
+    is_spotify_id = len(track_id) == 22 and track_id.isascii() and track_id.isalnum()
+
+    st.caption("試聴ソース：Spotify")
+    if is_spotify_id:
+        st.iframe(spotify_embed_url(track_id), height=152)
+        spotify_link = spotify_url(track_id)
+        link_label = "Spotifyで曲を開く"
+    else:
+        st.info("Spotifyの楽曲IDがない、または無効なため、埋め込みプレイヤーを表示できません。")
+        query = quote_plus(" ".join(value for value in (title, artist) if value))
+        spotify_link = f"https://open.spotify.com/search/{query}"
+        link_label = "Spotifyで楽曲を検索"
+    st.link_button(link_label, spotify_link)
+
+
 def render_similar(catalog: Catalog):
     st.title("似ている楽曲")
     st.caption("選んだ曲と、テンポ・力強さ・明るさ・ノリの良さのバランスが近い曲を探します。")
@@ -224,6 +245,7 @@ def render_similar(catalog: Catalog):
         pick = st.selectbox("試聴する曲", result.track_id.tolist(), key="_similar_listen",
                             format_func=lambda i: f"{int(result.loc[result.track_id.eq(i), 'rank'].iloc[0])}位 "
                                                   f"{result.loc[result.track_id.eq(i), 'track_name'].iloc[0]}")
-        components.iframe(spotify_embed_url(pick), height=152)
+        picked_song = result.loc[result.track_id.eq(pick)].iloc[0]
+        render_spotify_player(pick, picked_song.track_name, picked_song.artists)
         st.caption("選んだ曲")
-        components.iframe(spotify_embed_url(base.track_id), height=152)
+        render_spotify_player(base.track_id, base.track_name, base.artists)
