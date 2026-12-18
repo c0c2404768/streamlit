@@ -134,7 +134,7 @@ def summary_text(count: int, own, average) -> str:
     elif diff <= -10:
         tail = "あなたが選んだ曲は、似た特徴をもつ曲の中では人気度が低いようです。"
     elif diff < 0:
-        tail = "あなたが選んだ曲は、似た特徴をもつ曲の中では人気度がやや低いようです。"
+        tail = "あなたが選んだ曲は、似た特徴をもつ曲の人気度と近い値です。"
     else:
         tail = "あなたが選んだ曲は、似た特徴をもつ曲の中でちょうど平均くらいの人気度です。"
     return head + tail
@@ -143,6 +143,8 @@ def summary_text(count: int, own, average) -> str:
 def render_compare(catalog: Catalog):
     st.title("似ている曲との人気度比較")
     st.caption("音が似ている曲どうしでも、人気度は大きく違うことがあります。選んだ曲と、音が近い3曲の人気度を比べます。")
+    st.caption("比べる理由：このアプリは人気度を使わずに音だけで似た曲を探します。その曲が有名か、まだあまり知られていないかを確かめて、"
+               "「知らない曲と出会えるか」の目安にするためのページです。")
     tracks = catalog.tracks
     song = selected_track(tracks)
     if song is None:
