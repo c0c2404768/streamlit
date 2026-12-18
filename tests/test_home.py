@@ -39,9 +39,11 @@ class HomePageTests(unittest.TestCase):
 
     def test_search_button_opens_search_page(self):
         app = self.app().run()
+        app.text_input(key="_home_query").set_value("comedy gen")
         app.button(key="_home_search").click().run()
         self.assertFalse(app.exception)
         self.assertTrue(any("曲の検索・選択" in x.value for x in app.title))
+        self.assertEqual(app.text_input(key="_search_query").value, "comedy gen")  # 入力した言葉で検索されている
 
     def test_popularity_page_still_opens(self):
         app = self.app().run()

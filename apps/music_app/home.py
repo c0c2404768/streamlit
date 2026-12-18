@@ -26,13 +26,26 @@ def search_button(label: str, key: str, primary: bool = True):
         st.switch_page(SEARCH)
 
 
+def render_home_search():
+    """ホームで曲名・アーティスト名を入れて検索すると、その言葉で「曲の検索・選択」ページに移る。Enter でも検索できる。"""
+    with st.form("_home_search_form", border=False):
+        query = st.text_input("曲名・アーティスト名", key="_home_query", icon=":material/search:",
+                              placeholder="例：夜に駆ける / YOASOBI / 星野源", label_visibility="collapsed")
+        go = st.form_submit_button("検索", key="_home_search", icon=":material/search:", type="primary", width="stretch")
+    st.caption("曲名・アーティスト名（日本語・英語どちらでも）で探せます。Enter キーでも検索できます。")
+    if go:
+        # 検索ページに今の言葉を渡し、前に選んだ絞り込みは外して、1ページ目から表示する
+        st.session_state.update({"_search_query": query.strip(), "_search_genre": "__all__", "search_genre": "__all__",
+                                 "_search_region": "all", "_search_page": 1, "_search_only_added": False})
+        st.switch_page(SEARCH)
+
+
 def render_selected(song: dict | None):
     with st.container(border=True):
         st.markdown("**選択中の曲**")
         if song is None:
-            st.info("まだ曲が選ばれていません。まずは下のボタンから、好きな曲を1曲選んでください。")
-            search_button("曲を検索して選ぶ", key="_home_search")
-            st.caption("曲名・アーティスト名（日本語・英語どちらでも）で探せます。")
+            st.info("まだ曲が選ばれていません。下の欄に好きな曲の名前を入れて、検索してください。")
+            render_home_search()
             return
         st.markdown(f"### {_text(song.get('track_name'))}")
         genres = _text(song.get("genres") or song.get("track_genre"), "未登録")
