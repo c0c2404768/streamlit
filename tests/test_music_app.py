@@ -459,6 +459,52 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertTrue(any("楽曲IDがない、または無効" in item.value for item in app.info))
 
+    def test_group_map_selection_moves_and_clears_on_deselect(self):
+        app = self.app()
+        app.session_state["selected_track_id"] = COMEDY
+        app.switch_page("pages/グループ分け.py").run()
+        self.assertFalse(app.exception)
+
+        chart = app.get("plotly_chart")[0]
+        regular_traces = [
+            trace for trace in json.loads(chart.proto.spec)["data"]
+            if trace["name"] != "選択中の曲"
+        ]
+        track_ids = [
+            point[0]
+            for trace in regular_traces
+            for point in trace["customdata"]
+        ]
+        first_track_id, second_track_id = track_ids[:2]
+
+        def set_point_selection(track_id):
+            app.session_state[chart.key] = {
+                "selection": {
+                    "points": [{"id": track_id, "customdata": [track_id]}],
+                    "point_indices": [0],
+                    "box": [],
+                    "lasso": [],
+                }
+            }
+
+        set_point_selection(first_track_id)
+        app.run()
+        self.assertEqual(app.session_state["_group_play_track_id"], first_track_id)
+
+        app.run()
+        self.assertEqual(app.session_state["_group_play_track_id"], first_track_id)
+
+        set_point_selection(second_track_id)
+        app.run()
+        self.assertEqual(app.session_state["_group_play_track_id"], second_track_id)
+
+        app.session_state[chart.key] = {
+            "selection": {"points": [], "point_indices": [], "box": [], "lasso": []}
+        }
+        app.run()
+        self.assertIsNone(app.session_state["_group_play_track_id"])
+        self.assertTrue(any("点をクリックすると" in item.value for item in app.info))
+
     def test_unknown_genre_song_can_be_compared_without_invented_values(self):
         raw = fixture()
         extra = raw.iloc[:1].copy()
