@@ -83,6 +83,8 @@ def render_home(catalog: Catalog, show_title: bool = True):
     render_selected(selected_track(catalog.tracks))
 
     st.subheader("使い方")
+    st.info("例：「夜に駆ける」を検索して選ぶ → 「似ている楽曲」を開く → テンポや明るさが近い曲が順番に出る → "
+            "気になった曲は「試聴」でその場で聴ける。日本の曲だけに絞ることもできます。", icon=":material/lightbulb:")
     steps = st.columns(3)
     with steps[0]:
         st.markdown("**1. 曲を選ぶ**")
