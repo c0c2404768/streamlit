@@ -116,7 +116,7 @@ def radar_points(tracks: pd.DataFrame, base, rows: pd.DataFrame, features=FEATUR
     return pd.DataFrame(points)
 
 
-def radar_spec(points: pd.DataFrame, names: list[str], features=FEATURES) -> dict:
+def radar_spec(points: pd.DataFrame, names: list[str], features=FEATURES, text_color: str = "#F4F5F7") -> dict:
     features = list(features)
     angles = np.pi / 2 - 2 * np.pi * np.arange(len(features)) / len(features)
     grid = [{"x": r * np.cos(a), "y": r * np.sin(a), "r": r, "k": k}
@@ -134,29 +134,48 @@ def radar_spec(points: pd.DataFrame, names: list[str], features=FEATURES) -> dic
           "y": {"field": "y", "type": "quantitative", **axis}}
     label_layer = lambda align: {
         "data": {"values": [l for l in labels if l["align"] == align]},
-        "mark": {"type": "text", "fontSize": FONT_LABEL, "fontWeight": "bold", "align": align, "baseline": "middle"},
+        "mark": {"type": "text", "fontSize": FONT_LABEL, "fontWeight": "bold", "align": align, "baseline": "middle",
+                 "color": text_color},
         "encoding": {**xy, "text": {"field": "label"}}}
-    return {
-        "height": 560,
-        "padding": {"top": 10, "bottom": 10, "left": 10, "right": 10},
-        "layer": [
-            {"data": {"values": grid}, "mark": {"type": "line", "color": "#4b505c", "strokeWidth": 1},
-             "encoding": {**xy, "detail": {"field": "r"}, "order": {"field": "k"}}},
-            {"data": {"values": spokes}, "mark": {"type": "line", "color": "#444954", "strokeWidth": 1},
-             "encoding": {**xy, "detail": {"field": "s"}, "order": {"field": "k"}}},
-            *[label_layer(a) for a in ("center", "left", "right")],
-            {"data": {"values": points.to_dict("records")},
-             "mark": {"type": "line", "point": True, "strokeWidth": 2},
+    records = points.to_dict("records")
+
+    def song_layer(others: bool) -> dict:
+        layer = {"data": {"values": records},
+             "transform": [{"filter": "datum['順'] > 0" if others else "datum['順'] == 0"}],
+             # 凡例の曲名をクリックすると、その曲だけを目立たせる（Shift+クリックで複数）
+             "params": [{"name": "pick", "select": {"type": "point", "fields": ["曲"]}, "bind": "legend"}],
+             "mark": {"type": "line", "point": {"size": 70, "filled": True}},
              "encoding": {**xy,
+                          # 選んだ曲は太く、比べる曲は細くして、重なっても見分けやすくする
+                          "strokeWidth": {"field": "順", "type": "ordinal", "legend": None,
+                                          "scale": {"domain": [0, 1, 2, 3], "range": [4.5, 2.5, 2.5, 2.5]}},
+                          "opacity": {"condition": {"param": "pick", "value": 1}, "value": 0.15},
                           "color": {"field": "曲", "type": "nominal", "sort": names,
                                     "scale": {"domain": names, "range": COLORS[:len(names)]},
                                     "legend": {"orient": "bottom", "columns": 1, "title": None,
                                                "labelLimit": 420, "labelFontSize": FONT_LEGEND,
-                                               "symbolSize": 160}},
+                                               "labelColor": text_color, "symbolSize": 200,
+                                               "symbolType": "stroke", "symbolStrokeWidth": 4}},
                           "order": {"field": "k"},
                           "tooltip": [{"field": "曲"}, {"field": "特徴"},
                                       {"field": "値", "title": "グラフ上の値（0〜1）"},
-                                      {"field": "元の値", "title": "元の値"}]}},
+                                      {"field": "元の値", "title": "元の値"}]}}
+        if not others:   # 凡例とクリック操作は1つ目の層にだけ付ける
+            layer.pop("params")
+            layer["encoding"]["color"] = {**layer["encoding"]["color"], "legend": None}
+        return layer
+
+    return {
+        "height": 560,
+        "padding": {"top": 10, "bottom": 10, "left": 10, "right": 10},
+        "layer": [
+            {"data": {"values": grid}, "mark": {"type": "line", "color": "#5c6270", "strokeWidth": 1},
+             "encoding": {**xy, "detail": {"field": "r"}, "order": {"field": "k"}}},
+            {"data": {"values": spokes}, "mark": {"type": "line", "color": "#444954", "strokeWidth": 1},
+             "encoding": {**xy, "detail": {"field": "s"}, "order": {"field": "k"}}},
+            *[label_layer(a) for a in ("center", "left", "right")],
+            song_layer(others=True),
+            song_layer(others=False),   # 選んだ曲は最後に描いて、ほかの線に隠れないようにする
         ],
     }
 
@@ -303,8 +322,12 @@ def render_similar(catalog: Catalog):
         if len(chosen) < 3:
             st.warning("比べる特徴を3つ以上選んでください。")
         else:
-            st.vega_lite_chart(spec=radar_spec(radar_points(tracks, base, top3, chosen), names, chosen),
+            # アプリはダークテーマなので文字は白系。ライトテーマに切り替えた人には黒系の文字にする
+            theme = getattr(getattr(st.context, "theme", None), "type", None)
+            text_color = "#1F2329" if theme == "light" else "#F4F5F7"
+            st.vega_lite_chart(spec=radar_spec(radar_points(tracks, base, top3, chosen), names, chosen, text_color),
                                width="stretch")
+            st.caption("太い線が選んだ曲です。下の曲名をクリックするとその曲だけが目立ちます（Shift+クリックで複数、空いている所をクリックで元に戻る）。")
         missing = [LABELS[f] for f in RADAR_FEATURES if f not in usable]
         if missing:
             st.caption(f"{'・'.join(missing)}は値がない曲があるため外しています。")
