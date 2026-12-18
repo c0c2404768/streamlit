@@ -48,7 +48,10 @@ def render_history(catalog):
     """「検索履歴」ページ。もう一度検索する／もう一度選ぶボタンつき。"""
     from music_app.selection import select_track
 
-    st.title("検索履歴")
+    title, note = st.columns([2, 3], vertical_alignment="bottom")
+    title.title("検索履歴")
+    note.html('<div style="text-align:right;font-size:.75rem;color:#777;line-height:1.4;white-space:nowrap">'
+              "※ ページを再読み込みすると、履歴は消えます</div>")
     st.caption("検索した言葉と、選んだ曲の記録です。押すと、もう一度検索したり、その曲を選び直したりできます。")
     words, songs = searches(), picks()
     if not words and not songs:
@@ -87,4 +90,3 @@ def render_history(catalog):
     if st.button("履歴をすべて消す", key="_history_clear", icon=":material/delete:"):
         clear()
         st.rerun()
-    st.caption("履歴は、このブラウザでサイトを開いている間だけ残ります（ページを再読み込みすると消えます）。")
