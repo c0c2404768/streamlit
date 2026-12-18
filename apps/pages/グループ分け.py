@@ -361,9 +361,10 @@ if selected_song is not None:
 map_signature = hashlib.sha1(
     "\0".join([selected_track_id or "", *map_df["track_id"].astype(str).tolist()]).encode("utf-8")
 ).hexdigest()[:12]
+map_widget_key = f"_group_mood_map_{map_signature}"
 map_event = st.plotly_chart(
     fig,
-    key=f"_group_mood_map_{map_signature}",
+    key=map_widget_key,
     width="stretch",
     on_select="rerun",
     selection_mode="points",
@@ -372,8 +373,29 @@ clicked_track_id = plotly_selected_track_id(map_event)
 available_track_ids = set(map_df["track_id"].astype(str))
 if selected_song is not None:
     available_track_ids.add(str(selected_song["track_id"]))
-if clicked_track_id in available_track_ids:
+selected_map_track_id = (
+    clicked_track_id if clicked_track_id in available_track_ids else None
+)
+if selected_map_track_id is not None:
     st.session_state["_group_play_track_id"] = clicked_track_id
+else:
+    previous_map_selection = st.session_state.get("_group_map_selection_state")
+    if previous_map_selection is not None:
+        (
+            previous_map_key,
+            previous_track_id,
+            previous_source_track_id,
+        ) = previous_map_selection
+        if previous_track_id is not None and (
+            previous_map_key == map_widget_key
+            or previous_source_track_id == selected_track_id
+        ):
+            st.session_state["_group_play_track_id"] = None
+st.session_state["_group_map_selection_state"] = (
+    map_widget_key,
+    selected_map_track_id,
+    selected_track_id,
+)
 play_track_id = st.session_state.get("_group_play_track_id")
 if play_track_id not in available_track_ids:
     play_track_id = None
