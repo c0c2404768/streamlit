@@ -506,22 +506,33 @@ else:
     st.write(f"ムードグループ：{play_track['ムード（グループ）']}")
     render_spotify_player(play_track["track_id"], play_track[TRACK_COL], play_track[ARTIST_COL])
 
+supplementary_notes = []
 if has_selected_song:
-    tip(
+    supplementary_notes.append(
         f"BPM範囲に合う楽曲から、選択曲との距離が近い順に各ムード最大"
         f"{MOOD_MAP_LIMIT_PER_GROUP}曲（選択曲★を含め最大75曲）を表示しています。"
     )
 elif len(filtered_df) > len(map_df):
-    tip(
+    supplementary_notes.append(
         f"BPM範囲に合う楽曲から各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲"
         "（合計最大75曲）を表示しています。"
     )
 elif selected_mood != "すべて表示":
-    tip(
+    supplementary_notes.append(
         f"「{selected_mood}」とBPM範囲に合う楽曲を表示しています。"
     )
 if selected_song is not None:
-    tip("★は「曲の検索・選択」で選んだ曲です。")
+    supplementary_notes.append("★は「曲の検索・選択」で選んだ曲です。")
+if has_selected_song and len(filtered_df) > DISPLAY_RESULT_LIMIT:
+    supplementary_notes.append(
+        f"値が近い順に上位{DISPLAY_RESULT_LIMIT}曲を表示しています。"
+    )
+elif len(filtered_df) > DISPLAY_RESULT_LIMIT:
+    supplementary_notes.append(
+        f"該当曲一覧は先頭{DISPLAY_RESULT_LIMIT}曲まで表示しています。条件を追加すると絞り込めます。"
+    )
+if supplementary_notes:
+    tip(supplementary_notes)
 
 result_title = "選択曲に値が近い楽曲" if has_selected_song else "該当する楽曲"
 st.subheader(f"{result_title}（該当: {len(filtered_df):,}曲）")
@@ -550,11 +561,6 @@ st.dataframe(
     on_select=on_result_selection,
     selection_mode="single-row",
 )
-if has_selected_song and len(filtered_df) > DISPLAY_RESULT_LIMIT:
-    tip(f"値が近い順に上位{DISPLAY_RESULT_LIMIT}曲を表示しています。")
-elif len(filtered_df) > DISPLAY_RESULT_LIMIT:
-    tip(f"該当曲一覧は先頭{DISPLAY_RESULT_LIMIT}曲まで表示しています。条件を追加すると絞り込めます。")
-
 st.divider()
 
 # ---------------------------------------------------------

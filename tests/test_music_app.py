@@ -21,6 +21,7 @@ from music_app.data import (
 from music_app.genre import comparison_takeaway, distribution_bins, genre_statistics, pairwise_statistics, summary_for_display
 from music_app.search import UNREGISTERED, search_tracks, tracks_in_genre
 from music_app.selection import select_track, selected_track
+from music_app.tip import tip
 
 COMEDY = "5SuOikwiRyPMVoIQDJUgSV"
 GHOST = "4qPNDBW1i3p13qLCt0Ki3A"
@@ -54,6 +55,14 @@ def fixture():
 class DataAndSearchTests(unittest.TestCase):
     def setUp(self):
         self.catalog = prepare_catalog(fixture())
+
+    def test_tip_formats_list_as_markdown_bullets(self):
+        with patch("music_app.tip.st.caption") as caption:
+            tip(["first note", "second note"])
+        caption.assert_called_once_with(
+            "補足",
+            help="- first note\n- second note",
+        )
 
     def test_memberships_and_optional_features(self):
         self.assertEqual(len(self.catalog.tracks), 59)

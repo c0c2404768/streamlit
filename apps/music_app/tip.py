@@ -2,5 +2,7 @@
 import streamlit as st
 
 
-def tip(text: str, label: str = "補足"):
+def tip(text: str | list[str], label: str = "補足"):
+    if isinstance(text, list):
+        text = "\n".join(f"- {item}" for item in text)
     st.caption(label, help=text)
