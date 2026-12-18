@@ -7,7 +7,7 @@ import base64
 import streamlit as st
 
 from music_app.data import catalog_for_page
-from music_app.paste import TUNEBAT_URL, render_paste_box
+from music_app.paste import STATE_KEY, TUNEBAT_URL, added_tracks_json, load_added_tracks, render_paste_box
 
 MAIN, ACCENT, INK, SUB, LINE, PAPER = "#2E7D6B", "#C55A11", "#1F2A27", "#6B7772", "#D3DDD8", "#FFFFFF"
 SELECT = "#B9D7F5"
@@ -152,6 +152,32 @@ STEPS = [
 ]
 
 
+def render_save_box():
+    """追加した曲をファイルに保存し、次に使うときに読み込む（ページを再読み込みしても消えないように）。"""
+    st.subheader("追加した曲を保存・読み込む")
+    rows = st.session_state.get(STATE_KEY, [])
+    if rows:
+        st.download_button(f"追加した{len(rows)}曲を保存する", added_tracks_json(rows), file_name="added_tracks.json",
+                           mime="application/json", icon=":material/download:", key="_added_save")
+    else:
+        st.caption("まだ追加した曲はありません。曲を追加すると、ここから保存できます。")
+    version = st.session_state.get("_added_load_version", 0)
+    uploaded = st.file_uploader("保存した追加曲のファイルを読み込む", type=["json"], key=f"_added_load_{version}")
+    if uploaded is not None:
+        try:
+            loaded = load_added_tracks(uploaded.getvalue())
+        except ValueError as error:
+            st.error(str(error))
+        else:
+            known = {row["track_id"] for row in rows}
+            st.session_state[STATE_KEY] = [*rows, *[r for r in loaded if r["track_id"] not in known]]
+            st.session_state["_added_load_version"] = version + 1
+            st.session_state["_added_loaded"] = len(loaded)
+            st.rerun()
+    if st.session_state.get("_added_loaded"):
+        st.success(f"{st.session_state.pop('_added_loaded')}曲を読み込みました。")
+
+
 def render_add_song():
     catalog = catalog_for_page()
     st.title("調べたい曲がなかった場合は")
@@ -169,6 +195,8 @@ def render_add_song():
     st.subheader("ここに貼り付ける")
     render_paste_box(catalog, key="_page_paste")
 
+    render_save_box()
+
     with st.expander("うまくいかないとき"):
         st.markdown(
             "- **「曲の情報が見つかりませんでした」と出る**：検索結果の一覧ではなく、曲をクリックして開いた「曲のページ」をコピーしてください。"
@@ -176,4 +204,4 @@ def render_add_song():
             "- **「次の項目が読み取れませんでした」と出る**：選んだ範囲が足りません。ページの中を一度クリックしてから Ctrl+A（Mac は ⌘+A）を押し、ページ全体を選んでコピーしてください。\n"
             "- **Tunebat で「ロボットではありません」と出る**：チェックを入れると曲のページに進めます。\n"
             "- **数値がすべて 0 の曲**：Tunebat に解析データがないため追加できません。\n"
-            "- 追加した曲は、このブラウザでサイトを開いている間だけ使えます。ページを再読み込みすると消えます。")
+            "- 追加した曲は、サイトを開いている間だけ使えます。再読み込みすると消えるので、残したいときは上の「追加した曲を保存・読み込む」で保存してください。")

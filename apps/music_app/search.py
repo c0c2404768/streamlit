@@ -101,6 +101,20 @@ def move_page(step: int, pages: int):
     st.session_state["_search_page"] = min(max(current + step, 1), pages)
 
 
+def render_next_step(chosen):
+    """曲を選んだあとに何をすればよいかを、ページの上に出す。「選び直す」もここに置く。"""
+    if chosen is None:
+        return
+    with st.container(border=True, key="_search_next_step"):
+        st.markdown(f"**「{_md(chosen['track_name'])}」を選びました。次は、似ている曲を見てみましょう。**")
+        go, other, reselect = st.columns(3)
+        go.page_link("pages/似ている楽曲.py", label="似ている楽曲を見る", icon=":material/headphones:", width="stretch")
+        other.page_link("pages/似ている曲の人気度.py", label="人気度を比べる", icon=":material/compare_arrows:", width="stretch")
+        if reselect.button("選び直す", key="_search_reselect", icon=":material/refresh:", width="stretch"):
+            clear_selection()
+            st.rerun()
+
+
 def render_search(catalog: Catalog):
     st.title("曲の検索・選択")
     st.caption("好きな曲を選んで、ジャンルの特徴や似ている楽曲を探す基準にします。")
@@ -118,6 +132,8 @@ def render_search(catalog: Catalog):
         st.session_state["_search_genre"] = st.session_state.get("search_genre", ALL_GENRES)
     if st.session_state["_search_genre"] not in genre_options:
         st.session_state["_search_genre"] = ALL_GENRES
+
+    render_next_step(selected_track(catalog.tracks))
 
     # 検索欄をいちばん上に大きく置き、どこで検索するかがすぐ分かるようにする
     st.html(SEARCH_BOX_STYLE)
@@ -169,12 +185,6 @@ def render_search(catalog: Catalog):
         total.markdown(f"／ {pages:,}ページ")
         forward.button("次へ", key="_search_next", icon=":material/chevron_right:", width="stretch",
                        disabled=page >= pages, on_click=move_page, args=(1, pages))
-        if chosen is not None:
-            note, button = st.columns([3, 1], vertical_alignment="center")
-            note.caption(f"「{chosen['track_name']}」を選択中です。ほかの曲を選ぶときは「選択中」か「選び直す」を押してください。")
-            if button.button("選び直す", key="_search_reselect", icon=":material/refresh:", width="stretch"):
-                clear_selection()
-                st.rerun()
     song = selected_track(catalog.tracks)
     st.divider()
     st.subheader("現在選択している曲")

@@ -145,3 +145,26 @@ class PastePageTests(unittest.TestCase):
         app.button(key="_page_paste_add").click().run()
         self.assertFalse(app.exception)
         self.assertTrue(app.session_state["selected_track_id"].startswith("tb-"))
+
+
+def test_long_text_below_recommendations_is_dropped():
+    """おすすめ曲より下に大量の文章があっても、同じ結果になる（重くならない）。"""
+    long_page = PAGE + "\n" + "おすすめの曲 ノイズ\n" * 50000
+    assert parse_tunebat_text(long_page) == parse_tunebat_text(PAGE)
+
+
+def test_added_tracks_can_be_saved_and_loaded():
+    from music_app.paste import MAX_PASTE_CHARS, added_tracks_json, load_added_tracks
+    row = parse_tunebat_text(PAGE)
+    saved = added_tracks_json([row])
+    assert load_added_tracks(saved)[0]["track_name"] == row["track_name"]
+    assert MAX_PASTE_CHARS >= len(PAGE)
+    with pytest.raises(ValueError, match="読み込めませんでした"):
+        load_added_tracks("これはJSONではありません")
+    with pytest.raises(ValueError, match="読み込めませんでした"):
+        load_added_tracks('[{"a": 1}]')
+
+
+def test_spotify_search_link_for_songs_without_id():
+    from music_app.similar import spotify_search_url
+    assert spotify_search_url("Lemon 米津玄師").startswith("https://open.spotify.com/search/Lemon%20")
