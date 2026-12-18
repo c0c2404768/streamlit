@@ -272,38 +272,26 @@ search_results = (
     if has_selected_song
     else filtered_df.head(DISPLAY_RESULT_LIMIT)
 )
-result_table_signature = hashlib.sha1(
+result_set_signature = hashlib.sha1(
     "\0".join(search_results["track_id"].astype(str).tolist()).encode("utf-8")
 ).hexdigest()[:12]
-result_table_key = f"_group_results_{result_table_signature}"
-if st.session_state.get("_group_result_table_key") != result_table_key:
-    st.session_state["_group_result_table_key"] = result_table_key
-    st.session_state["_group_table_selected_track_id"] = None
-
 table_selected_track_id = st.session_state.get("_group_table_selected_track_id")
-if table_selected_track_id is not None and not search_results["track_id"].astype(str).eq(
-    str(table_selected_track_id)
-).any():
+table_selection_source = st.session_state.get("_group_table_selection_source")
+table_selection_revision = st.session_state.get("_group_table_selection_revision", 0)
+if table_selected_track_id is not None and not (
+    str(table_selected_track_id) == selected_track_id
+    or filtered_df["track_id"].astype(str).eq(str(table_selected_track_id)).any()
+):
     table_selected_track_id = None
     st.session_state["_group_table_selected_track_id"] = None
+    st.session_state["_group_table_selection_source"] = None
+    table_selection_source = None
 table_selection_changed = (
     table_selected_track_id
     != st.session_state.get("_group_table_selection_applied_id")
+    or table_selection_revision
+    != st.session_state.get("_group_table_selection_applied_revision", 0)
 )
-
-
-def on_result_selection():
-    row_indices = dataframe_selected_row_indices(
-        st.session_state.get(result_table_key)
-    )
-    if row_indices:
-        row_index = row_indices[-1]
-        if isinstance(row_index, (int, np.integer)) and 0 <= row_index < len(search_results):
-            st.session_state["_group_table_selected_track_id"] = str(
-                search_results.iloc[row_index]["track_id"]
-            )
-            return
-    st.session_state["_group_table_selected_track_id"] = None
 
 st.divider()
 
@@ -317,7 +305,8 @@ map_df = select_mood_map_tracks(
     reserved_mood=selected_song["ムード（グループ）"] if selected_song is not None else None,
     reserved_track_id=(
         table_selected_track_id
-        if table_selected_track_id != selected_track_id
+        if table_selection_source == "table"
+        and table_selected_track_id != selected_track_id
         else None
     ),
 )
@@ -416,10 +405,19 @@ if selected_song is not None:
         name="選択中の曲",
         hovertemplate=hovertemplate,
     ))
-if table_selected_track_id is not None and table_selected_track_id != selected_track_id:
-    table_selected_song = search_results.loc[
-        search_results["track_id"].astype(str).eq(str(table_selected_track_id))
-    ].iloc[0]
+if (
+    table_selection_source == "table"
+    and table_selected_track_id is not None
+    and table_selected_track_id != selected_track_id
+):
+    table_selected_rows = filtered_df.loc[
+        filtered_df["track_id"].astype(str).eq(str(table_selected_track_id))
+    ]
+    if table_selected_rows.empty:
+        table_selected_rows = df.loc[
+            df["track_id"].astype(str).eq(str(table_selected_track_id))
+        ]
+    table_selected_song = table_selected_rows.iloc[0]
     table_selected_customdata = [[
         str(table_selected_song["track_id"]),
         str(table_selected_song[TRACK_COL]),
@@ -444,8 +442,11 @@ if table_selected_track_id is not None and table_selected_track_id != selected_t
 map_signature = hashlib.sha1(
     "\0".join([
         selected_track_id or "",
-        table_selected_track_id or "",
-        *map_df["track_id"].astype(str).tolist(),
+        result_set_signature,
+        selected_mood,
+        str(bpm_range),
+        str(table_selection_revision),
+        str(len(filtered_df)),
     ]).encode("utf-8")
 ).hexdigest()[:12]
 map_widget_key = f"_group_mood_map_{map_signature}"
@@ -465,14 +466,19 @@ if table_selected_track_id is not None:
 selected_map_track_id = (
     clicked_track_id if clicked_track_id in available_track_ids else None
 )
-if selected_map_track_id is not None:
+previous_map_selection = st.session_state.get("_group_map_selection_state")
+if table_selection_changed:
+    if table_selection_source == "table" and table_selected_track_id is not None:
+        st.session_state["_group_play_track_id"] = str(table_selected_track_id)
+    else:
+        st.session_state["_group_play_track_id"] = selected_track_id
+elif selected_map_track_id is not None:
+    table_selected_track_id = selected_map_track_id
+    table_selection_source = "map"
+    st.session_state["_group_table_selected_track_id"] = table_selected_track_id
+    st.session_state["_group_table_selection_source"] = table_selection_source
     st.session_state["_group_play_track_id"] = clicked_track_id
-elif table_selected_track_id is not None:
-    st.session_state["_group_play_track_id"] = str(table_selected_track_id)
-elif table_selection_changed:
-    st.session_state["_group_play_track_id"] = selected_track_id
-else:
-    previous_map_selection = st.session_state.get("_group_map_selection_state")
+elif table_selection_source == "map":
     if previous_map_selection is not None:
         (
             previous_map_key,
@@ -483,8 +489,19 @@ else:
             previous_map_key == map_widget_key
             or previous_source_track_id == selected_track_id
         ):
+            table_selected_track_id = None
+            table_selection_source = None
+            st.session_state["_group_table_selected_track_id"] = None
+            st.session_state["_group_table_selection_source"] = None
             st.session_state["_group_play_track_id"] = None
+    if table_selected_track_id is not None:
+        st.session_state["_group_play_track_id"] = str(table_selected_track_id)
+elif table_selection_source == "table" and table_selected_track_id is not None:
+    st.session_state["_group_play_track_id"] = str(table_selected_track_id)
+else:
+    st.session_state["_group_play_track_id"] = selected_track_id
 st.session_state["_group_table_selection_applied_id"] = table_selected_track_id
+st.session_state["_group_table_selection_applied_revision"] = table_selection_revision
 st.session_state["_group_map_selection_state"] = (
     map_widget_key,
     selected_map_track_id,
@@ -533,14 +550,65 @@ if selected_song is None:
         width="stretch",
     ):
         st.switch_page("pages/曲の検索・選択.py")
-display_df = search_results[[TRACK_COL, ARTIST_COL, "ムード（グループ）", "tempo"]].rename(columns={
+table_results = search_results.copy()
+if table_selected_track_id is not None and not table_results["track_id"].astype(str).eq(
+    str(table_selected_track_id)
+).any():
+    selected_rows = filtered_df.loc[
+        filtered_df["track_id"].astype(str).eq(str(table_selected_track_id))
+    ]
+    if selected_rows.empty:
+        selected_rows = df.loc[
+            df["track_id"].astype(str).eq(str(table_selected_track_id))
+        ]
+    if not selected_rows.empty:
+        table_results = pd.concat(
+            [table_results, selected_rows.head(1)],
+            ignore_index=True,
+        )
+table_results = table_results.reset_index(drop=True)
+result_table_signature = hashlib.sha1(
+    "\0".join([
+        *table_results["track_id"].astype(str).tolist(),
+        table_selected_track_id or "",
+    ]).encode("utf-8")
+).hexdigest()[:12]
+result_table_key = f"_group_results_{result_table_signature}"
+selection_default = None
+if table_selected_track_id is not None:
+    selected_row_indices = np.flatnonzero(
+        table_results["track_id"].astype(str).eq(str(table_selected_track_id)).to_numpy()
+    )
+    if len(selected_row_indices):
+        selection_default = {"selection": {"rows": [int(selected_row_indices[0])]}}
+
+
+def on_result_selection():
+    row_indices = dataframe_selected_row_indices(
+        st.session_state.get(result_table_key)
+    )
+    selected_id = None
+    if row_indices:
+        row_index = row_indices[-1]
+        if isinstance(row_index, (int, np.integer)) and 0 <= row_index < len(table_results):
+            selected_id = str(table_results.iloc[row_index]["track_id"])
+    st.session_state["_group_table_selected_track_id"] = selected_id
+    st.session_state["_group_table_selection_source"] = (
+        "table" if selected_id is not None else None
+    )
+    st.session_state["_group_table_selection_revision"] = (
+        st.session_state.get("_group_table_selection_revision", 0) + 1
+    )
+
+
+display_df = table_results[[TRACK_COL, ARTIST_COL, "ムード（グループ）", "tempo"]].rename(columns={
     TRACK_COL: "曲名",
     ARTIST_COL: "アーティスト",
     "tempo": "BPM"
 })
 if has_selected_song:
-    display_df["特徴距離"] = search_results["distance"].round(3).to_numpy()
-st.caption("行を選択すると、ムードマップ上で◇表示され、試聴対象も切り替わります。")
+    display_df["特徴距離"] = table_results["distance"].round(3).to_numpy()
+st.caption("表の行またはムードマップの点を選ぶと、同じ楽曲が選択され、試聴対象も切り替わります。")
 st.dataframe(
     display_df,
     width="stretch",
@@ -548,8 +616,11 @@ st.dataframe(
     key=result_table_key,
     on_select=on_result_selection,
     selection_mode="single-row",
+    selection_default=selection_default,
 )
-if has_selected_song and len(filtered_df) > DISPLAY_RESULT_LIMIT:
+if len(table_results) > len(search_results):
+    st.caption("上位100曲に加え、選択中の曲も一覧に表示しています。")
+elif has_selected_song and len(filtered_df) > DISPLAY_RESULT_LIMIT:
     st.caption(f"値が近い順に上位{DISPLAY_RESULT_LIMIT}曲を表示しています。")
 elif len(filtered_df) > DISPLAY_RESULT_LIMIT:
     st.caption(f"該当曲一覧は先頭{DISPLAY_RESULT_LIMIT}曲まで表示しています。条件を追加すると絞り込めます。")

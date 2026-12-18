@@ -490,6 +490,8 @@ class PageTests(unittest.TestCase):
         set_point_selection(first_track_id)
         app.run()
         self.assertEqual(app.session_state["_group_play_track_id"], first_track_id)
+        table = app.get("dataframe")[0]
+        self.assertTrue(app.session_state[table.key]["selection"]["rows"])
 
         app.run()
         self.assertEqual(app.session_state["_group_play_track_id"], first_track_id)
@@ -512,6 +514,8 @@ class PageTests(unittest.TestCase):
         self.assertFalse(app.exception)
 
         app.session_state["_group_table_selected_track_id"] = GHOST
+        app.session_state["_group_table_selection_source"] = "table"
+        app.session_state["_group_table_selection_revision"] = 1
         app.run()
 
         traces = plotly_traces(app)
@@ -523,6 +527,58 @@ class PageTests(unittest.TestCase):
             sum(len(trace.get("ids", [])) for trace in traces),
             75,
         )
+
+    def test_group_map_selection_adds_song_outside_top_results_to_table(self):
+        raw = fixture()
+        extras = []
+        for i in range(250):
+            row = raw.iloc[5 + (i % (len(raw) - 5))].to_dict()
+            row.update(
+                track_id=f"large-{i:03d}",
+                track_name=f"Large {i:03d}",
+                artists=f"Artist {i % 7}",
+                tempo=60 + i % 160,
+                energy=0.1 + (i % 5) * 0.17,
+                valence=0.1 + (i % 4) * 0.23,
+                danceability=0.1 + (i % 6) * 0.14,
+            )
+            extras.append(row)
+        pd.concat([raw, pd.DataFrame(extras)], ignore_index=True).to_csv(
+            self.path,
+            index=False,
+        )
+
+        app = self.app()
+        app.switch_page("pages/グループ分け.py").run()
+        self.assertFalse(app.exception)
+
+        chart = app.get("plotly_chart")[0]
+        table = app.get("dataframe")[0]
+        visible_names = set(table.value.iloc[:, 0].astype(str))
+        target = next(
+            point
+            for trace in plotly_traces(app)
+            if trace.get("customdata")
+            for point in trace["customdata"]
+            if str(point[1]) not in visible_names
+        )
+        app.session_state[chart.key] = {
+            "selection": {
+                "points": [{"id": target[0], "customdata": target}],
+                "point_indices": [0],
+                "box": [],
+                "lasso": [],
+            }
+        }
+        app.run()
+
+        selected_table = app.get("dataframe")[0]
+        self.assertEqual(app.session_state["_group_table_selected_track_id"], target[0])
+        self.assertEqual(
+            app.session_state[selected_table.key]["selection"]["rows"],
+            [100],
+        )
+        self.assertIn(str(target[1]), set(selected_table.value.iloc[:, 0].astype(str)))
 
     def test_unknown_genre_song_can_be_compared_without_invented_values(self):
         raw = fixture()
