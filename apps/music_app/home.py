@@ -1,12 +1,10 @@
-"""アプリ全体の入口（トップページ）。使い方、選択中の曲、各ページへの移動、データの概要を表示する。"""
+"""アプリ全体の入口（トップページ）。使い方、各ページへの移動、データの概要を表示する。"""
 import numpy as np
 import pandas as pd
 import streamlit as st
 
 from music_app.data import Catalog
-from music_app.history import record_search
 from music_app.popularity import strength_summary
-from music_app.selection import selected_track
 
 SEARCH = "pages/曲の検索・選択.py"
 SIMILAR = "pages/似ている楽曲.py"
@@ -25,40 +23,6 @@ def search_button(label: str, key: str, primary: bool = True):
     """曲の検索画面へ移動するボタン。文字だけのリンクより目立たせる。"""
     if st.button(label, key=key, icon=":material/search:", type="primary" if primary else "secondary", width="stretch"):
         st.switch_page(SEARCH)
-
-
-def render_home_search():
-    """ホームで曲名・アーティスト名を入れて検索すると、その言葉で「曲の検索・選択」ページに移る。Enter でも検索できる。"""
-    with st.form("_home_search_form", border=False):
-        query = st.text_input("曲名・アーティスト名", key="_home_query", icon=":material/search:",
-                              placeholder="例：夜に駆ける / YOASOBI / 星野源", label_visibility="collapsed")
-        go = st.form_submit_button("検索", key="_home_search", icon=":material/search:", type="primary", width="stretch")
-    st.caption("曲名・アーティスト名（日本語・英語どちらでも）で探せます。Enter キーでも検索できます。")
-    if go:
-        # 検索ページに今の言葉を渡し、前に選んだ絞り込みは外して、1ページ目から表示する
-        st.session_state.update({"_search_query": query.strip(), "_search_genre": "__all__", "search_genre": "__all__",
-                                 "_search_region": "all", "_search_page": 1, "_search_only_added": False})
-        record_search(query)
-        st.switch_page(SEARCH)
-
-
-def render_selected(song: dict | None):
-    with st.container(border=True):
-        st.markdown("**選択中の曲**")
-        if song is None:
-            st.info("まだ曲が選ばれていません。下の欄に好きな曲の名前を入れて、検索してください。")
-            render_home_search()
-            return
-        st.markdown(f"### {_text(song.get('track_name'))}")
-        genres = _text(song.get("genres") or song.get("track_genre"), "未登録")
-        popularity = song.get("popularity")
-        pop = "—" if popularity is None or pd.isna(popularity) else f"{int(popularity)}"
-        st.caption(f"{_text(song.get('artists'))}　／　ジャンル：{genres}　／　人気度：{pop}")
-        left, right = st.columns(2)
-        with left:
-            st.page_link(SIMILAR, label="この曲に似ている曲を見る", icon=":material/headphones:")
-        with right:
-            search_button("別の曲を選び直す", key="_home_research", primary=False)
 
 
 def render_basis(catalog: Catalog):
@@ -95,8 +59,6 @@ def render_home(catalog: Catalog, show_title: bool = True):
     st.write("好きな曲を1曲選ぶと、テンポ・力強さ・明るさ・ノリの良さといった**音の特徴**が近い曲を探します。"
              "人気度やジャンルに関係なく探せるので、ランキングには出てこない曲とも出会えます。")
 
-    render_selected(selected_track(catalog.tracks))
-
     st.subheader("使い方")
     st.info("例：「夜に駆ける」を検索して選ぶ → 「似ている楽曲」を開く → テンポや明るさが近い曲が順番に出る → "
             "気になった曲は「試聴」でその場で聴ける。日本の曲だけに絞ることもできます。", icon=":material/lightbulb:")
@@ -112,6 +74,7 @@ def render_home(catalog: Catalog, show_title: bool = True):
         st.markdown("**3. 分析を見る**")
         st.caption("ジャンルや人気度と、音の特徴の関係をグラフで確かめます。")
         st.page_link(ANALYSES[0][0], label=ANALYSES[0][1], icon=ANALYSES[0][2])
+        search_button("検索する", key="_home_step_search", primary=False)
 
     st.subheader("分析のページ")
     for path, label, icon, description in ANALYSES:
