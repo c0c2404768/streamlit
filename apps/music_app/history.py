@@ -2,6 +2,7 @@
 from datetime import datetime
 
 import streamlit as st
+from music_app.tip import tip
 
 KEY = "search_history"
 LIMIT = 50
@@ -52,7 +53,7 @@ def render_history(catalog):
     title.title("検索履歴")
     note.html('<div style="text-align:right;font-size:.75rem;color:#b1b5bf;line-height:1.4;white-space:normal">'
               "※ ページを再読み込みすると、履歴は消えます</div>")
-    st.caption("検索した言葉と、選んだ曲の記録です。押すと、もう一度検索したり、その曲を選び直したりできます。")
+    tip("検索した言葉と、選んだ曲の記録です。押すと、もう一度検索したり、その曲を選び直したりできます。")
     words, songs = searches(), picks()
     if not words and not songs:
         st.info("まだ履歴がありません。「曲の検索・選択」で検索したり、曲を選んだりすると、ここに残ります。")
