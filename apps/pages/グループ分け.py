@@ -1,5 +1,6 @@
 import hashlib
 
+import numpy as np
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
@@ -108,17 +109,28 @@ def get_similar_tracks(tracks: pd.DataFrame, track_id: str) -> pd.DataFrame:
 MOOD_MAP_LIMIT_PER_GROUP = 25
 
 
-def select_mood_map_tracks(tracks: pd.DataFrame, rank_by_distance: bool) -> pd.DataFrame:
+def nearest_tracks(tracks: pd.DataFrame, limit: int) -> pd.DataFrame:
+    if tracks.empty:
+        return tracks
+    popularity_order = -tracks["popularity"].fillna(float("-inf"))
+    ranked = tracks.assign(_popularity_order=popularity_order)
+    return ranked.nsmallest(limit, ["distance", "_popularity_order"]).drop(columns="_popularity_order")
+
+
+def select_mood_map_tracks(
+    tracks: pd.DataFrame,
+    rank_by_distance: bool,
+    reserved_mood=None,
+) -> pd.DataFrame:
     mood_map_groups = []
-    for _, mood_tracks in tracks.groupby("ムード（グループ）", sort=False):
+    for mood, mood_tracks in tracks.groupby("ムード（グループ）", sort=False):
+        limit = MOOD_MAP_LIMIT_PER_GROUP - int(mood == reserved_mood)
         if rank_by_distance:
-            mood_map_groups.append(
-                mood_tracks.nsmallest(MOOD_MAP_LIMIT_PER_GROUP, "distance")
-            )
+            mood_map_groups.append(nearest_tracks(mood_tracks, limit))
         else:
             mood_map_groups.append(
                 mood_tracks.sample(
-                    n=min(len(mood_tracks), MOOD_MAP_LIMIT_PER_GROUP),
+                    n=min(len(mood_tracks), limit),
                     random_state=0,
                 )
             )
@@ -219,7 +231,7 @@ has_selected_song = selected_song is not None
 if has_selected_song:
     filtered_df = get_similar_tracks(df, selected_track_id)
 else:
-    filtered_df = df.copy()
+    filtered_df = df
 
 if selected_mood != "すべて表示":
     filtered_df = filtered_df[filtered_df["ムード（グループ）"] == selected_mood]
@@ -229,7 +241,11 @@ filtered_df = filtered_df[
     (filtered_df["tempo"] <= bpm_range[1])
 ]
 DISPLAY_RESULT_LIMIT = 100
-search_results = filtered_df.head(DISPLAY_RESULT_LIMIT)
+search_results = (
+    nearest_tracks(filtered_df, DISPLAY_RESULT_LIMIT)
+    if has_selected_song
+    else filtered_df.head(DISPLAY_RESULT_LIMIT)
+)
 
 st.divider()
 
@@ -242,13 +258,11 @@ color_map = {
     "🌙 バラード・チル系（静か・落ち着き）": "#4EA8DE",
     "🔥 ロック・エナジー系（激しい・スピード感）": "#EF476F",
 }
-MAP_LIMIT = 5000  # 点が多すぎると表示が重くなるため、地図に出す曲数の上限
-if selected_mood == "すべて表示":
-    map_df = select_mood_map_tracks(filtered_df, rank_by_distance=has_selected_song)
-elif has_selected_song:
-    map_df = search_results
-else:
-    map_df = filtered_df.sample(n=MAP_LIMIT, random_state=0) if len(filtered_df) > MAP_LIMIT else filtered_df
+map_df = select_mood_map_tracks(
+    filtered_df,
+    rank_by_distance=has_selected_song,
+    reserved_mood=selected_song["ムード（グループ）"] if selected_song is not None else None,
+)
 hovertemplate = (
     "<b>%{customdata[1]}</b> / %{customdata[4]}<br>"
     "ムードグループ: %{customdata[3]}<br>"
@@ -346,25 +360,20 @@ else:
     st.write(f"ムードグループ：{play_track['ムード（グループ）']}")
     render_spotify_player(play_track["track_id"], play_track[TRACK_COL], play_track[ARTIST_COL])
 
-if has_selected_song and selected_mood == "すべて表示":
+if has_selected_song:
     st.caption(
-        f"BPM範囲に合う楽曲から、選択曲との4特徴量の標準化距離が近い順に、"
-        f"各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲（合計最大75曲）を表示しています。"
+        f"BPM範囲に合う楽曲から、選択曲との距離が近い順に各ムード最大"
+        f"{MOOD_MAP_LIMIT_PER_GROUP}曲（選択曲★を含め最大75曲）を表示しています。"
     )
-elif selected_mood == "すべて表示":
+elif len(filtered_df) > len(map_df):
     st.caption(
-        f"BPM範囲に合う楽曲から、各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲"
+        f"BPM範囲に合う楽曲から各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲"
         "（合計最大75曲）を表示しています。"
     )
-elif has_selected_song:
-    st.caption(
-        f"選択したムードとBPM範囲に合う楽曲から、選択曲との距離が近い順に"
-        f"上位{DISPLAY_RESULT_LIMIT}曲を表示しています。"
-    )
-elif len(filtered_df) > MAP_LIMIT:
-    st.caption(f"該当する{len(filtered_df):,}曲のうち、{MAP_LIMIT:,}曲をランダムに選んで表示しています。")
 elif selected_mood != "すべて表示":
-    st.caption("選択したムードとBPM範囲に合う楽曲を表示しています。")
+    st.caption(
+        f"「{selected_mood}」とBPM範囲に合う楽曲を表示しています。"
+    )
 if selected_song is not None:
     st.caption("★は「曲の検索・選択」で選んだ曲です。")
 
