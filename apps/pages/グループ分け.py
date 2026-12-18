@@ -1,10 +1,12 @@
+import hashlib
+
 import streamlit as st
 import pandas as pd
-import plotly.express as px
+import plotly.graph_objects as go
 from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
 from music_app.data import catalog_for_page
-from music_app.similar import find_similar, standardized_matrix
+from music_app.similar import find_similar, render_spotify_player, standardized_matrix
 from music_app.selection import clear_selection, selected_track
 
 st.set_page_config(
@@ -18,6 +20,7 @@ def clear_group_selection():
     clear_selection()
     st.session_state["_group_filter_source_track_id"] = None
     st.session_state["_group_mood_filter_all"] = "すべて表示"
+    st.session_state["_group_play_track_id"] = None
 
 
 # ---------------------------------------------------------
@@ -89,8 +92,32 @@ def select_mood_map_tracks(tracks: pd.DataFrame, rank_by_distance: bool) -> pd.D
     return pd.concat(mood_map_groups) if mood_map_groups else tracks.copy()
 
 
+def plotly_selected_track_id(event):
+    selection = getattr(event, "selection", None)
+    if selection is None and hasattr(event, "get"):
+        selection = event.get("selection")
+    points = getattr(selection, "points", None)
+    if points is None and hasattr(selection, "get"):
+        points = selection.get("points", [])
+    for point in reversed(points or []):
+        point_id = point.get("id") if hasattr(point, "get") else None
+        if point_id:
+            return str(point_id)
+        customdata = point.get("customdata") if hasattr(point, "get") else None
+        if isinstance(customdata, (list, tuple)) and customdata:
+            return str(customdata[0])
+        if isinstance(customdata, str):
+            return customdata
+    return None
+
+
 df, TRACK_COL, ARTIST_COL = get_clustered_catalog(catalog_for_page().tracks)
 selected_song = selected_track(df)
+selected_track_id = str(selected_song["track_id"]) if selected_song is not None else None
+if ("_group_player_source_track_id" not in st.session_state or
+        st.session_state["_group_player_source_track_id"] != selected_track_id):
+    st.session_state["_group_player_source_track_id"] = selected_track_id
+    st.session_state["_group_play_track_id"] = selected_track_id
 
 # ---------------------------------------------------------
 # 2. タイトル・導入文
@@ -115,7 +142,6 @@ with st.container(border=True):
     ]
     mood_filter_key = "_group_mood_filter_all"
     source_track_key = "_group_filter_source_track_id"
-    selected_track_id = str(selected_song["track_id"]) if selected_song is not None else None
     if (
         source_track_key not in st.session_state
         or st.session_state[source_track_key] != selected_track_id
@@ -190,35 +216,104 @@ elif has_selected_song:
     map_df = search_results
 else:
     map_df = filtered_df.sample(n=MAP_LIMIT, random_state=0) if len(filtered_df) > MAP_LIMIT else filtered_df
-fig = px.scatter(
-    map_df,
-    x="valence",
-    y="energy",
-    color="ムード（グループ）",
-    color_discrete_map=color_map,
-    hover_data=[TRACK_COL, ARTIST_COL, "tempo"],
-    labels={
-        "valence": "Valence（明るさ）",
-        "energy": "Energy（激しさ）",
-        "ムード（グループ）": "グループ"
-    }
+hovertemplate = (
+    "<b>%{customdata[1]}</b> / %{customdata[4]}<br>"
+    "ムードグループ: %{customdata[3]}<br>"
+    "Valence（明るさ）: %{customdata[5]:.3f}<br>"
+    "Energy（激しさ）: %{customdata[6]:.3f}<br>"
+    "BPM（tempo）: %{customdata[2]:.1f}<br>"
+    "Danceability: %{customdata[7]:.3f}<br>"
+    "%{customdata[8]}<extra></extra>"
 )
+fig = go.Figure()
+for mood, color in color_map.items():
+    group = map_df.loc[map_df["ムード（グループ）"].eq(mood)]
+    if group.empty:
+        continue
+    customdata = [
+        [
+            str(row["track_id"]),
+            str(row[TRACK_COL]),
+            row["tempo"],
+            mood,
+            str(row[ARTIST_COL]),
+            row["valence"],
+            row["energy"],
+            row["danceability"],
+            "通常の曲",
+        ]
+        for _, row in group.iterrows()
+    ]
+    fig.add_trace(go.Scatter(
+        x=group["valence"],
+        y=group["energy"],
+        ids=group["track_id"].astype(str),
+        customdata=customdata,
+        mode="markers",
+        marker={"size": 9, "color": color, "opacity": 0.78},
+        name=mood,
+        hovertemplate=hovertemplate,
+    ))
 fig.update_layout(
+    xaxis_title="Valence（明るさ）",
+    yaxis_title="Energy（激しさ）",
     height=720,
     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0)
 )
 if selected_song is not None:
-    fig.add_scatter(
+    selected_customdata = [[
+        str(selected_song["track_id"]),
+        str(selected_song[TRACK_COL]),
+        selected_song["tempo"],
+        selected_song["ムード（グループ）"],
+        str(selected_song[ARTIST_COL]),
+        selected_song["valence"],
+        selected_song["energy"],
+        selected_song["danceability"],
+        "★ 曲の検索・選択で選択中",
+    ]]
+    fig.add_trace(go.Scatter(
         x=[selected_song["valence"]],
         y=[selected_song["energy"]],
+        ids=[str(selected_song["track_id"])],
+        customdata=selected_customdata,
         mode="markers",
         marker={"size": 17, "symbol": "star", "color": "#111827", "line": {"width": 2, "color": "white"}},
         name="選択中の曲",
-        text=[f"{selected_song['track_name']} / {selected_song['artists']}"],
-        hovertemplate="%{text}<br>Valence=%{x}<br>Energy=%{y}<extra></extra>",
-    )
-st.plotly_chart(fig, width="stretch")
-if selected_mood == "すべて表示" and has_selected_song:
+        hovertemplate=hovertemplate,
+    ))
+map_signature = hashlib.sha1(
+    "\0".join([selected_track_id or "", *map_df["track_id"].astype(str).tolist()]).encode("utf-8")
+).hexdigest()[:12]
+map_event = st.plotly_chart(
+    fig,
+    key=f"_group_mood_map_{map_signature}",
+    width="stretch",
+    on_select="rerun",
+    selection_mode="points",
+)
+clicked_track_id = plotly_selected_track_id(map_event)
+available_track_ids = set(map_df["track_id"].astype(str))
+if selected_song is not None:
+    available_track_ids.add(str(selected_song["track_id"]))
+if clicked_track_id in available_track_ids:
+    st.session_state["_group_play_track_id"] = clicked_track_id
+play_track_id = st.session_state.get("_group_play_track_id")
+if play_track_id not in available_track_ids:
+    play_track_id = None
+    st.session_state["_group_play_track_id"] = None
+
+st.subheader("🎧 試聴プレイヤー")
+if play_track_id is None:
+    st.info("ムードマップ上の点をクリックすると、その楽曲を試聴できます。")
+else:
+    play_track = df.loc[df["track_id"].astype(str).eq(str(play_track_id))].iloc[0]
+    st.write(f"曲名：{play_track[TRACK_COL]}")
+    st.write(f"アーティスト：{play_track[ARTIST_COL]}")
+    st.write(f"ムードグループ：{play_track['ムード（グループ）']}")
+    render_spotify_player(play_track["track_id"], play_track[TRACK_COL], play_track[ARTIST_COL])
+
+if has_selected_song and selected_mood == "すべて表示":
     st.caption(
         f"BPM範囲に合う楽曲から、選択曲との4特徴量の標準化距離が近い順に、"
         f"各ムード最大{MOOD_MAP_LIMIT_PER_GROUP}曲（合計最大75曲）を表示しています。"
