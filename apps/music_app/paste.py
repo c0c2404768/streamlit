@@ -223,6 +223,7 @@ def _label_value(value, unit="") -> str:
 def render_paste_box(catalog: Catalog, key: str = "_paste", compact: bool = False):
     """貼り付け欄 → 読み取り → 確認 → 追加。サイドバー（compact）と「曲を追加する」ページで共通に使う。"""
     import streamlit as st
+    from music_app.tip import tip
     from music_app.selection import select_track
 
     done = st.session_state.pop(f"{key}_done", None)
@@ -276,5 +277,5 @@ def render_paste_box(catalog: Catalog, key: str = "_paste", compact: bool = Fals
             st.session_state.pop(f"{key}_row", None)
             st.session_state[f"{key}_done"] = row["track_name"]
             st.rerun()
-    st.caption("追加した曲は、このブラウザでサイトを開いている間だけ使えます（ページを再読み込みすると消えます）。"
+    tip("追加した曲は、このブラウザでサイトを開いている間だけ使えます（ページを再読み込みすると消えます）。"
                "残したいときは、「曲を追加する」ページで保存できます。")
