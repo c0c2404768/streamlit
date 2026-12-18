@@ -1,11 +1,10 @@
-"""アプリ全体の入口（トップページ）。使い方、選択中の曲、各ページへの移動、データの概要を表示する。"""
+"""アプリ全体の入口（トップページ）。使い方、各ページへの移動、データの概要を表示する。"""
 import numpy as np
 import pandas as pd
 import streamlit as st
 
 from music_app.data import Catalog
 from music_app.popularity import strength_summary
-from music_app.selection import selected_track
 
 SEARCH = "pages/曲の検索・選択.py"
 SIMILAR = "pages/似ている楽曲.py"
@@ -20,30 +19,16 @@ def _text(value, empty="—") -> str:
     return empty if value is None or (isinstance(value, float) and pd.isna(value)) or value is pd.NA else str(value)
 
 
+# ホームの「検索する」ボタンを、大きく目立たせる
+SEARCH_STYLE = """<style>
+.st-key-_home_step_search button { min-height: 3.4rem; font-size: 1.2rem; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+</style>"""
+
+
 def search_button(label: str, key: str, primary: bool = True):
     """曲の検索画面へ移動するボタン。文字だけのリンクより目立たせる。"""
     if st.button(label, key=key, icon=":material/search:", type="primary" if primary else "secondary", width="stretch"):
         st.switch_page(SEARCH)
-
-
-def render_selected(song: dict | None):
-    with st.container(border=True):
-        st.markdown("**選択中の曲**")
-        if song is None:
-            st.info("まだ曲が選ばれていません。まずは下のボタンから、好きな曲を1曲選んでください。")
-            search_button("曲を検索して選ぶ", key="_home_search")
-            st.caption("曲名・アーティスト名（日本語・英語どちらでも）で探せます。")
-            return
-        st.markdown(f"### {_text(song.get('track_name'))}")
-        genres = _text(song.get("genres") or song.get("track_genre"), "未登録")
-        popularity = song.get("popularity")
-        pop = "—" if popularity is None or pd.isna(popularity) else f"{int(popularity)}"
-        st.caption(f"{_text(song.get('artists'))}　／　ジャンル：{genres}　／　人気度：{pop}")
-        left, right = st.columns(2)
-        with left:
-            st.page_link(SIMILAR, label="この曲に似ている曲を見る", icon=":material/headphones:")
-        with right:
-            search_button("別の曲を選び直す", key="_home_research", primary=False)
 
 
 def render_basis(catalog: Catalog):
@@ -80,8 +65,6 @@ def render_home(catalog: Catalog, show_title: bool = True):
     st.write("好きな曲を1曲選ぶと、テンポ・力強さ・明るさ・ノリの良さといった**音の特徴**が近い曲を探します。"
              "人気度やジャンルに関係なく探せるので、ランキングには出てこない曲とも出会えます。")
 
-    render_selected(selected_track(catalog.tracks))
-
     st.subheader("使い方")
     st.info("例：「夜に駆ける」を検索して選ぶ → 「似ている楽曲」を開く → テンポや明るさが近い曲が順番に出る → "
             "気になった曲は「試聴」でその場で聴ける。日本の曲だけに絞ることもできます。", icon=":material/lightbulb:")
@@ -89,7 +72,6 @@ def render_home(catalog: Catalog, show_title: bool = True):
     with steps[0]:
         st.markdown("**1. 曲を選ぶ**")
         st.caption("曲名やアーティスト名で検索して、基準にする曲を1曲決めます。")
-        search_button("曲の検索・選択へ", key="_home_step_search", primary=False)
     with steps[1]:
         st.markdown("**2. 似ている曲を見る**")
         st.caption("音の特徴が近い順にランキングで表示します。人気度やジャンルで絞り込めます。")
@@ -98,6 +80,8 @@ def render_home(catalog: Catalog, show_title: bool = True):
         st.markdown("**3. 分析を見る**")
         st.caption("ジャンルや人気度と、音の特徴の関係をグラフで確かめます。")
         st.page_link(ANALYSES[0][0], label=ANALYSES[0][1], icon=ANALYSES[0][2])
+        st.html(SEARCH_STYLE)
+        search_button("検索する", key="_home_step_search")
 
     st.subheader("分析のページ")
     for path, label, icon, description in ANALYSES:

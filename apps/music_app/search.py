@@ -7,6 +7,8 @@ import streamlit as st
 
 from music_app.data import ADDED_GENRE_SOURCES, REGIONS, Catalog, normalize_text, tracks_in_region
 from music_app.genre_names import genre_label
+from music_app.history import record_pick, record_search
+from music_app.similar import show_player
 from music_app.selection import clear_selection, select_track, selected_track
 
 PAGE_SIZE = 10
@@ -89,12 +91,19 @@ def render_result_rows(catalog: Catalog, visible: pd.DataFrame, chosen_id: str |
                     st.rerun()
             elif action.button("選ぶ", key=f"_pick_{track_id}", disabled=locked, width="stretch"):
                 select_track(catalog.tracks, track_id)
+                record_pick(track_id, row.track_name, row.artists)
                 st.toast("基準にする曲を選択しました。ほかの画面でもこの曲を使えます。")
                 st.rerun()
 
 
 def reset_page():
     st.session_state["_search_page"] = 1
+
+
+def on_query_change():
+    """検索欄を変えたとき（Enter や欄の外をクリックしたとき）：1ページ目に戻し、履歴に残す。"""
+    reset_page()
+    record_search(st.session_state.get("_search_query", ""))
 
 
 def move_page(step: int, pages: int):
@@ -151,7 +160,7 @@ def render_search(catalog: Catalog):
     with st.container(border=True, key="_search_box"):
         st.markdown("#### 曲名・アーティストで探す")
         query = st.text_input("曲名・アーティストを検索", placeholder="例：元気を出して / 星野源 / Gen Hoshino", key="_search_query",
-                              on_change=reset_page, label_visibility="collapsed", icon=":material/search:")
+                              on_change=on_query_change, label_visibility="collapsed", icon=":material/search:")
         st.caption("大文字・小文字、全角・半角を区別しません。空白で区切ると、すべての語を含む曲を検索します。")
 
     # 絞り込みと並べ替えは、検索欄の下に横並びで小さめにまとめる
@@ -209,6 +218,7 @@ def render_search(catalog: Catalog):
         st.caption("出典：" + song["data_sources"])
         if song.get("popularity") is not None:
             st.caption(f"人気度：{song['popularity']:g} / 100")
+        show_player(song["track_id"], f"{song['track_name']} {song['artists']}")
         if st.button("曲の選択を解除", key="_search_clear"):
             clear_selection()
             st.rerun()

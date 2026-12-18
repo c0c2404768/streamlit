@@ -7,11 +7,12 @@ import plotly.graph_objects as go
 from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
 from music_app.data import catalog_for_page
-from music_app.similar import render_spotify_player, standardized_matrix
+from music_app.paste import PASTED_SOURCE
+from music_app.similar import find_similar, render_spotify_player, spotify_url, standardized_matrix
 from music_app.selection import clear_selection, selected_track
 
 st.set_page_config(
-    page_title="グループ分け - 楽曲ムード分析",
+    page_title="グループ分け - おとなり",
     page_icon="🎵",
     layout="wide"
 )
@@ -27,21 +28,24 @@ def clear_group_selection():
 # ---------------------------------------------------------
 # 1. 共通関数でデータ取得 ＋ KMeans法による3グループ自動分類
 # ---------------------------------------------------------
-@st.cache_data(show_spinner="グループ分けを計算しています…")
-def get_clustered_catalog(tracks: pd.DataFrame):
-    # catalog_for_page() は画面の部品（データの設定）を出すので、キャッシュする関数の外で呼ぶ
+FEATURES = ["tempo", "energy", "valence", "danceability"]
+
+
+# 全員で同じ結果を共有する（st.cache_data だと再表示のたびに約90MBのコピーが作られるため）。
+# 共有しているので、返した df は書き換えないこと（変えるときは .copy() してから）。
+@st.cache_resource(show_spinner="グループ分けを計算しています…", max_entries=2)
+def _cluster_base_tracks(tracks: pd.DataFrame):
     df = tracks.copy()
 
     # 列名の自動判別（music_app.data のカラム名に柔軟に対応）
     track_col = next((c for c in ["track_name", "name", "title", "song_name", "曲名"] if c in df.columns), df.columns[0])
     artist_col = next((c for c in ["artist_name", "artists", "artist", "アーティスト"] if c in df.columns), df.columns[1])
 
-    features = ["tempo", "energy", "valence", "danceability"]
-    df = df.dropna(subset=features).copy()
+    df = df.dropna(subset=FEATURES).copy()
 
     # 4つの音響特徴量を標準化してKMeans法（3グループ）で分類
     scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(df[features])
+    X_scaled = scaler.fit_transform(df[FEATURES])
 
     kmeans = KMeans(n_clusters=3, random_state=42, n_init=10)
     df["cluster"] = kmeans.fit_predict(X_scaled)
@@ -59,35 +63,47 @@ def get_clustered_catalog(tracks: pd.DataFrame):
         rock_cluster: "🔥 ロック・エナジー系（激しい・スピード感）",
     }
     df["ムード（グループ）"] = df["cluster"].map(label_map)
-    return df, track_col, artist_col
+    return df, track_col, artist_col, scaler, kmeans, label_map
 
 
-@st.cache_data(show_spinner="近い楽曲を検索しています…", max_entries=2)
-def get_similar_tracks(tracks: pd.DataFrame, track_id: str) -> pd.DataFrame:
-    positions = np.flatnonzero(tracks["track_id"].to_numpy() == track_id)
-    if len(positions) == 0:
-        raise ValueError("指定された楽曲IDがデータにありません。")
+def get_clustered_catalog(tracks: pd.DataFrame):
+    # catalog_for_page() は画面の部品（データの設定）を出すので、キャッシュする関数の外で呼ぶ
+    # 貼り付けで追加した曲は、人ごとにデータが変わる。全曲で KMeans をやり直すと人数分の計算とメモリが要るので、
+    # 元データだけで分けたグループに、追加曲を一番近いグループとして振り分ける。
+    added = tracks["data_sources"].eq(PASTED_SOURCE) if "data_sources" in tracks else pd.Series(False, index=tracks.index)
+    if not added.any():
+        df, track_col, artist_col, _, _, _ = _cluster_base_tracks(tracks)
+        return df, track_col, artist_col
+    df, track_col, artist_col, scaler, kmeans, label_map = _cluster_base_tracks(tracks.loc[~added])
+    extra = tracks.loc[added].dropna(subset=FEATURES)
+    if extra.empty:
+        return df, track_col, artist_col
+    extra = extra.copy()
+    extra["cluster"] = kmeans.predict(scaler.transform(extra[FEATURES]))
+    extra["ムード（グループ）"] = extra["cluster"].map(label_map)
+    return pd.concat([df, extra]), track_col, artist_col
 
-    base = tracks.iloc[positions[0]]
-    matrix = standardized_matrix(tracks)
-    distances = np.linalg.norm(matrix - matrix[positions[0]], axis=1)
-    same_song = tracks["_title"].eq(base["_title"]) & tracks["_artist"].eq(base["_artist"])
-    columns = list(dict.fromkeys([
-        "track_id", TRACK_COL, ARTIST_COL, "tempo", "energy", "valence", "danceability",
-        "ムード（グループ）", "popularity", "_title", "_artist",
-    ]))
-    candidates = tracks.loc[~same_song, columns].copy()
-    candidates["distance"] = distances[~same_song.to_numpy()]
 
-    keys = ["_title", "_artist"]
-    nearest_distance = candidates.groupby(keys, sort=False, dropna=False)["distance"].transform("min")
-    candidates = candidates.loc[candidates["distance"].eq(nearest_distance)].copy()
-    most_popular = candidates.groupby(keys, sort=False, dropna=False)["popularity"].transform("max")
-    tied_popularity = candidates["popularity"].eq(most_popular) | (
-        candidates["popularity"].isna() & most_popular.isna()
+@st.cache_data(show_spinner="近い楽曲を検索しています…", max_entries=64)
+def _similar_order(tracks: pd.DataFrame, track_id: str):
+    # 全曲の表（約60MB）を曲ごとに保存するとメモリが増え続けるので、並び順と距離だけを保存する
+    result = find_similar(
+        tracks,
+        standardized_matrix(tracks),
+        track_id,
+        top_n=len(tracks),
+        method="euc",
     )
-    candidates = candidates.loc[tied_popularity].drop_duplicates(keys, keep="first")
-    return candidates.drop(columns=keys)
+    return result.index.to_numpy(), result["distance"].to_numpy()
+
+
+def get_similar_tracks(tracks: pd.DataFrame, track_id: str) -> pd.DataFrame:
+    order, distance = _similar_order(tracks, track_id)
+    result = tracks.loc[order].copy()
+    result["distance"] = distance
+    result.insert(0, "rank", range(1, len(result) + 1))
+    result["url"] = result.track_id.map(spotify_url)
+    return result
 
 
 MOOD_MAP_LIMIT_PER_GROUP = 25

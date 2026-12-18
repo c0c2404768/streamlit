@@ -16,6 +16,7 @@ from music_app.data import CORE_FEATURES, REGIONS, Catalog, LABELS, japanese_mas
 from music_app.genre_names import genre_label
 from music_app.search import tracks_in_genre
 from music_app.selection import selected_track
+from music_app.similar import show_player
 from music_app.similar import similarity_matrix
 
 RADAR = CORE_FEATURES
@@ -140,6 +141,15 @@ def summary_text(count: int, own, average) -> str:
     return head + tail
 
 
+# 右の「あなたが選んだ曲」の枠を、左の枠と同じ高さにそろえる。「聴く」ボタンの文字が縦に折れないようにする
+CARD_STYLE = """<style>
+[data-testid="stColumn"]:has(.st-key-cmp_right) > [data-testid="stVerticalBlock"],
+[data-testid="stColumn"]:has(.st-key-cmp_right) > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] { height: 100%; }
+.st-key-cmp_right { height: 100%; justify-content: space-evenly; }
+.st-key-cmp_left [data-testid="stPopover"] button, .st-key-cmp_right [data-testid="stPopover"] button { white-space: nowrap; padding-left: .4rem; padding-right: .4rem; }
+</style>"""
+
+
 def render_compare(catalog: Catalog):
     st.title("似ている曲との人気度比較")
     st.caption("音が似ている曲どうしでも、人気度は大きく違うことがあります。選んだ曲と、音が近い3曲の人気度を比べます。")
@@ -153,8 +163,9 @@ def render_compare(catalog: Catalog):
             st.switch_page("pages/曲の検索・選択.py")
         st.stop()
 
+    st.html(CARD_STYLE)
     left, right = st.columns([3, 2], gap="medium")
-    with left, st.container(border=True):
+    with left, st.container(border=True, key="cmp_left"):
         genres = sorted(catalog.genre_rows.track_genre.unique())
         picker, region_picker = st.columns(2)
         genre = picker.selectbox("ジャンル", [ALL_GENRES, *genres], key="_compare_genre", label_visibility="collapsed",
@@ -171,6 +182,8 @@ def render_compare(catalog: Catalog):
                     st.html(radar_svg(tracks, row, SIMILAR_COLOR, base=song, max_width=240, small=True))
                     big_number("人気度", popularity_text(row.popularity), SIMILAR_COLOR, "2rem",
                                f"類似度 {row.similarity:.2f}")
+                    with st.popover("聴く", icon=":material/play_circle:", width="stretch"):
+                        show_player(row["track_id"], f"{row['track_name']} {row['artists']}")
             average = similar.popularity.mean()
             gap = "" if pd.isna(average) or pd.isna(song.get("popularity")) else (
                 f"選んだ曲より {abs(song['popularity'] - average):.0f} {'低い' if average < song['popularity'] else '高い'}"
@@ -182,11 +195,13 @@ def render_compare(catalog: Catalog):
                        "—" if pd.isna(average) else f"{average:.0f}", SIMILAR_COLOR, "4rem", gap)
             st.caption("灰色の点線は選んだ曲の形です。形が重なるほど音が似ています。")
 
-    with right, st.container(border=True):
+    with right, st.container(border=True, key="cmp_right"):
         st.markdown("##### あなたが選んだ曲")
         song_header(song)
         st.html(radar_svg(tracks, song, SONG_COLOR))
         big_number("人気度", popularity_text(song.get("popularity")), SONG_COLOR, "4rem")
+        with st.popover("聴く", icon=":material/play_circle:", width="stretch"):
+            show_player(song["track_id"], f"{song['track_name']} {song['artists']}")
 
     if not similar.empty:
         text = summary_text(len(similar), song.get("popularity"), similar.popularity.mean())

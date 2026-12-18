@@ -32,14 +32,14 @@ class HomePageTests(unittest.TestCase):
     def test_unselected_home_shows_guide_and_data(self):
         app = self.app().run()
         self.assertFalse(app.exception)
-        self.assertTrue(any("まだ曲が選ばれていません" in x.value for x in app.info))
+        self.assertFalse(any("選択中の曲" in x.value for x in app.markdown))  # 「選択中の曲」の枠はない
         self.assertEqual(next(m for m in app.metric if m.label == "曲の数").value, "59")
         self.assertTrue(any("なぜ人気度を使わないのか" in x.value for x in app.subheader))
         self.assertEqual([m.label for m in app.metric][:3], ["音の特徴4つ", "音の特徴14項目", "ジャンル"])
 
     def test_search_button_opens_search_page(self):
         app = self.app().run()
-        app.button(key="_home_search").click().run()
+        app.button(key="_home_step_search").click().run()
         self.assertFalse(app.exception)
         self.assertTrue(any("曲の検索・選択" in x.value for x in app.title))
 
@@ -49,13 +49,12 @@ class HomePageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertTrue(any("人気度との関係" in x.value for x in app.title))
 
-    def test_selected_song_is_shown(self):
+    def test_selected_song_box_is_gone(self):
         app = self.app()
         app.session_state["selected_track_id"] = COMEDY
         app.run()
         self.assertFalse(app.exception)
-        self.assertTrue(any("Comedy" in x.value for x in app.markdown))
-        self.assertFalse(any("まだ曲が選ばれていません" in x.value for x in app.info))
+        self.assertFalse(any("選択中の曲" in x.value for x in app.markdown))
 
     def test_similar_page_uses_shared_filters(self):
         app = self.app()
