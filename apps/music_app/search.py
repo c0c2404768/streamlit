@@ -8,6 +8,7 @@ import streamlit as st
 from music_app.data import ADDED_GENRE_SOURCES, REGIONS, Catalog, normalize_text, tracks_in_region
 from music_app.genre_names import genre_label
 from music_app.history import record_pick, record_search
+from music_app.similar import show_player
 from music_app.selection import clear_selection, select_track, selected_track
 
 PAGE_SIZE = 10
@@ -217,6 +218,7 @@ def render_search(catalog: Catalog):
         st.caption("出典：" + song["data_sources"])
         if song.get("popularity") is not None:
             st.caption(f"人気度：{song['popularity']:g} / 100")
+        show_player(song["track_id"], f"{song['track_name']} {song['artists']}")
         if st.button("曲の選択を解除", key="_search_clear"):
             clear_selection()
             st.rerun()
