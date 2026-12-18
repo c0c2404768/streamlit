@@ -14,9 +14,17 @@ from music_app.selection import selected_track
 FEATURES = CORE_FEATURES  # テンポ・力強さ・明るさ・ノリの良さ（班で共通の4特徴）
 COLORS = ["#C55A11", "#2E8B6A", "#1B4D3E", "#8FB8A8"]
 RADAR_FEATURES = ALL_FEATURES  # 比較グラフに出せる特徴（4特徴＋アコースティックらしさなど4つ）
+FONT_LABEL, FONT_LEGEND = 16, 15  # 発表会で「グラフの文字が小さい」と指摘されたため大きくした
+SIMILAR_POOL = 50      # 並べ替えの対象にする「似ている上位の曲」の数
+HIDDEN_GEM_MAX = 30    # 隠れた名曲：人気度がこの値以下（全曲の下位約4割）
+ORDERS = {"similar": "似ている順", "popular": "よく聴かれている曲から", "hidden": "隠れた名曲から"}
+TABLE_CSS = """<style>
+div[data-testid="stTable"] table { font-size: 1.05rem; }
+div[data-testid="stTable"] th { font-size: 1.0rem; white-space: nowrap; }
+</style>"""
 
 
-@st.cache_data(show_spinner=False, max_entries=16)
+@st.cache_data(show_spinner=False, max_entries=4)
 def standardized_matrix(tracks: pd.DataFrame) -> np.ndarray:
     """4特徴を標準化（平均0・標準偏差1）した行列。行どうしの距離がユークリッド距離になる。"""
     values = tracks[list(FEATURES)].to_numpy(dtype=float)
@@ -24,7 +32,7 @@ def standardized_matrix(tracks: pd.DataFrame) -> np.ndarray:
     return (values - values.mean(axis=0)) / np.where(std == 0, 1, std)
 
 
-@st.cache_data(show_spinner=False, max_entries=16)
+@st.cache_data(show_spinner=False, max_entries=4)
 def similarity_matrix(tracks: pd.DataFrame) -> np.ndarray:
     """標準化 → L2正規化した行列。行どうしの内積がコサイン類似度になる。"""
     z = standardized_matrix(tracks)
@@ -127,7 +135,7 @@ def radar_spec(points: pd.DataFrame, names: list[str], features=FEATURES) -> dic
           "y": {"field": "y", "type": "quantitative", **axis}}
     label_layer = lambda align: {
         "data": {"values": [l for l in labels if l["align"] == align]},
-        "mark": {"type": "text", "fontSize": 12, "align": align, "baseline": "middle"},
+        "mark": {"type": "text", "fontSize": FONT_LABEL, "fontWeight": "bold", "align": align, "baseline": "middle"},
         "encoding": {**xy, "text": {"field": "label"}}}
     return {
         "height": 560,
@@ -144,7 +152,8 @@ def radar_spec(points: pd.DataFrame, names: list[str], features=FEATURES) -> dic
                           "color": {"field": "曲", "type": "nominal", "sort": names,
                                     "scale": {"domain": names, "range": COLORS[:len(names)]},
                                     "legend": {"orient": "bottom", "columns": 1, "title": None,
-                                               "labelLimit": 360, "labelFontSize": 12}},
+                                               "labelLimit": 420, "labelFontSize": FONT_LEGEND,
+                                               "symbolSize": 160}},
                           "order": {"field": "k"},
                           "tooltip": [{"field": "曲"}, {"field": "特徴"},
                                       {"field": "値", "title": "グラフ上の値（0〜1）"},
@@ -195,6 +204,18 @@ def render_spotify_player(track_id, track_name, artists):
     st.link_button(link_label, spotify_link)
 
 
+def order_results(pool: pd.DataFrame, order: str, top_n: int) -> pd.DataFrame:
+    """似ている上位の曲（pool）を、人気度を使って並べ替える。
+    similar：似ている順のまま。popular：人気度が高い順（知っている曲から聴きたい人向け）。
+    hidden：人気度が HIDDEN_GEM_MAX 以下の曲だけを似ている順に（まだ知らない曲を探したい人向け）。
+    rank は似ている順の順位のまま残す。"""
+    if order == "popular":
+        pool = pool.sort_values("popularity", ascending=False, kind="stable")
+    elif order == "hidden":
+        pool = pool.loc[pd.to_numeric(pool.popularity, errors="coerce").le(HIDDEN_GEM_MAX)]
+    return pool.head(top_n).copy()
+
+
 def render_similar(catalog: Catalog):
     st.title("似ている楽曲")
     st.caption("選んだ曲と、テンポ・力強さ・明るさ・ノリの良さのバランスが近い曲を探します。")
@@ -214,13 +235,21 @@ def render_similar(catalog: Catalog):
         with set_left:
             st.subheader("表示の設定")
             top_n = st.slider("表示する曲数", 5, 20, 10, key="_similar_top_n")
+            order = st.radio("並べ方（人気度の使い方）", list(ORDERS), format_func=ORDERS.get, key="_similar_order",
+                             help=f"似ている上位{SIMILAR_POOL}曲の中で並べ替えます。"
+                                  "「よく聴かれている曲から」は知っている曲から聴きたいとき、"
+                                  f"「隠れた名曲から」は人気度{HIDDEN_GEM_MAX}以下のまだ知られていない曲を探したいときに使います。")
         with set_right:
             cond = render_filters(st.container())
     max_pop = cond["pop_max"] if cond["pop_max"] < 100 else None
     euclid = cond["method"] == "euc"
     matrix = standardized_matrix(tracks) if euclid else similarity_matrix(tracks)
-    result = find_similar(tracks, matrix, base.track_id, top_n, max_pop, cond["other_genre"], cond["method"],
-                           cond["region"])
+    pool = find_similar(tracks, matrix, base.track_id, max(top_n, SIMILAR_POOL), max_pop, cond["other_genre"],
+                        cond["method"], cond["region"])
+    result = order_results(pool, order, top_n)
+    if result.empty and not pool.empty:
+        st.info(f"似ている上位{SIMILAR_POOL}曲の中に、人気度{HIDDEN_GEM_MAX}以下の曲はありませんでした。並べ方を変えてみてください。")
+        st.stop()
     if result.empty:
         show_no_result()
         st.stop()
@@ -237,7 +266,14 @@ def render_similar(catalog: Catalog):
              .set_index("順位"))
     table[table.columns[4]] = table[table.columns[4]].map("{:.3f}".format)
     table["人気度"] = table["人気度"].map(lambda v: "" if pd.isna(v) else f"{int(v)}")  # 23.0000 ではなく 23 と出す
+    st.markdown(TABLE_CSS, unsafe_allow_html=True)
     st.table(table)
+    base_pop = "不明" if pd.isna(base.popularity) else int(base.popularity)
+    note = {"similar": "似ている順に並べています。",
+            "popular": f"似ている上位{SIMILAR_POOL}曲を、人気度の高い順に並べています（順位は似ている順の順位）。",
+            "hidden": f"似ている上位{SIMILAR_POOL}曲のうち、人気度{HIDDEN_GEM_MAX}以下の曲だけを似ている順に並べています。"}[order]
+    st.caption(f"{note}人気度は0〜100で、大きいほどよく聴かれている曲です（選んだ曲は{base_pop}）。")
+    st.page_link("pages/似ている曲の人気度.py", label="似ている曲と人気度をもっと詳しく比べる", icon=":material/compare_arrows:")
 
     left, right = st.columns([3, 2])
     with left:
