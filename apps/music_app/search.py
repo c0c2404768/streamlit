@@ -17,6 +17,8 @@ SEARCH_BOX_STYLE = """<style>
 .st-key-_search_box { border-color: #2E7D6B !important; border-width: 2px !important; background: #F3F8F6; }
 .st-key-_search_query input { font-size: 1.15rem; padding-top: .7rem; padding-bottom: .7rem; }
 [class*="st-key-_search_row_"] { border-bottom: 1px solid #E3EAE6; padding: .25rem 0; }
+.st-key-_search_next_step { border-color: #2E7D6B !important; border-width: 3px !important; background: #EAF4F0; padding: .5rem 1rem; }
+.st-key-_search_next_step h3 { color: #1F5F50; margin-bottom: 0; }
 .st-key-_search_row_head { border-bottom: 2px solid #D3DDD8; }
 .st-key-_search_row_head p { font-size: .85rem; color: #5F6B66; }
 [class*="st-key-_search_row_off_"] { opacity: .22; }
@@ -101,16 +103,27 @@ def move_page(step: int, pages: int):
     st.session_state["_search_page"] = min(max(current + step, 1), pages)
 
 
+NEXT_STEPS = (
+    ("pages/似ている楽曲.py", "似ている楽曲", ":material/headphones:", "音が近い曲を見る"),
+    ("pages/似ている曲の人気度.py", "人気度比較", ":material/compare_arrows:", "似た曲と人気度を比べる"),
+    ("pages/ジャンル比較.py", "ジャンル比較", ":material/bar_chart:", "ジャンルの特徴と比べる"),
+    ("pages/グループ分け.py", "グループ分け", ":material/scatter_plot:", "どのグループの曲か見る"),
+)
+
+
 def render_next_step(chosen):
-    """曲を選んだあとに何をすればよいかを、ページの上に出す。「選び直す」もここに置く。"""
+    """曲を選んだあとに何をすればよいかを、候補の下に大きく出す。4つの分析ページへ進むボタンと「選び直す」を置く。"""
     if chosen is None:
         return
     with st.container(border=True, key="_search_next_step"):
-        st.markdown(f"**「{_md(chosen['track_name'])}」を選びました。次は、似ている曲を見てみましょう。**")
-        go, other, reselect = st.columns(3)
-        go.page_link("pages/似ている楽曲.py", label="似ている楽曲を見る", icon=":material/headphones:", width="stretch")
-        other.page_link("pages/似ている曲の人気度.py", label="人気度を比べる", icon=":material/compare_arrows:", width="stretch")
-        if reselect.button("選び直す", key="_search_reselect", icon=":material/refresh:", width="stretch"):
+        st.markdown(f"### 「{_md(chosen['track_name'])}」を選びました")
+        st.markdown("**次は、見たいページを選んでください。**")
+        for column, (path, label, icon, note) in zip(st.columns(len(NEXT_STEPS)), NEXT_STEPS):
+            with column:
+                if st.button(label, key=f"_next_{label}", icon=icon, type="primary", width="stretch"):
+                    st.switch_page(path)
+                st.caption(note)
+        if st.button("選び直す", key="_search_reselect", icon=":material/refresh:"):
             clear_selection()
             st.rerun()
 
@@ -132,8 +145,6 @@ def render_search(catalog: Catalog):
         st.session_state["_search_genre"] = st.session_state.get("search_genre", ALL_GENRES)
     if st.session_state["_search_genre"] not in genre_options:
         st.session_state["_search_genre"] = ALL_GENRES
-
-    render_next_step(selected_track(catalog.tracks))
 
     # 検索欄をいちばん上に大きく置き、どこで検索するかがすぐ分かるようにする
     st.html(SEARCH_BOX_STYLE)
@@ -186,6 +197,7 @@ def render_search(catalog: Catalog):
         forward.button("次へ", key="_search_next", icon=":material/chevron_right:", width="stretch",
                        disabled=page >= pages, on_click=move_page, args=(1, pages))
     song = selected_track(catalog.tracks)
+    render_next_step(song)
     st.divider()
     st.subheader("現在選択している曲")
     if song is None:
@@ -200,4 +212,3 @@ def render_search(catalog: Catalog):
         if st.button("曲の選択を解除", key="_search_clear"):
             clear_selection()
             st.rerun()
-        st.page_link("pages/ジャンル比較.py", label="この曲とジャンルの特徴を比較する", icon=":material/bar_chart:")
