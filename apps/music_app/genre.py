@@ -5,6 +5,7 @@ from math import ceil, floor
 import numpy as np
 import pandas as pd
 import streamlit as st
+from music_app.tip import tip
 
 from music_app.data import ADDED_GENRE_SOURCES, Catalog, LABELS, UNITS
 from music_app.selection import selected_track
@@ -312,9 +313,9 @@ def render_details(catalog, choices, feature, explore, song_value):
             if not values.empty:
                 st.markdown(f"**{explore}**　{song_position(values, song_value, feature)}")
         if UNITS[feature] == "0〜1":
-            st.caption("グラフでは0〜1の指標を0〜100%で表示しています。表とCSVでは0〜1の値を使います。")
-        st.caption("中央値は曲を値順に並べたときの真ん中の値です。IQRは真ん中50%の幅です。")
-        st.caption("画面の説明では、真ん中の値の差が3 BPM以内、曲の長さなら9秒以内、0〜1の指標なら0.03以内を「ほぼ同じ」の目安にしています。")
+            tip("グラフでは0〜1の指標を0〜100%で表示しています。表とCSVでは0〜1の値を使います。")
+        tip("中央値は曲を値順に並べたときの真ん中の値です。IQRは真ん中50%の幅です。")
+        tip("画面の説明では、真ん中の値の差が3 BPM以内、曲の長さなら9秒以内、0〜1の指標なら0.03以内を「ほぼ同じ」の目安にしています。")
         show_all = st.toggle("すべての特徴を表示", key="_genre_show_all")
         visible = summary if show_all else current
         table = summary_for_display(visible)
@@ -332,7 +333,7 @@ def render_details(catalog, choices, feature, explore, song_value):
             with pairs_export:
                 st.download_button("ジャンル間の差をCSVで保存", pairs.to_csv(index=False).encode("utf-8-sig"),
                                    "genre_pairwise.csv", "text/csv", key="_genre_pairs_download", width="stretch")
-                st.caption("選んだジャンルを2つずつ組み合わせ、全特徴の値と差を保存します。")
+                tip("選んだジャンルを2つずつ組み合わせ、全特徴の値と差を保存します。")
         st.markdown("出典：[Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset)")
 
 
@@ -364,12 +365,12 @@ def render_genre_comparison(catalog: Catalog):
             own_genres = [song["genres"]]
             how = {"アーティストから補完": "元データの同じアーティストの曲から補ったもの",
                    "Wikidataから付与": "Wikidata のアーティスト情報から付けたもの"}.get(song["genre_source"], "アーティスト単位で判断して付けたもの")
-            st.caption(f"この曲のジャンル「{song['genres']}」は、{how}です（ジャンル比較の集計には含めていません）。")
+            tip(f"この曲のジャンル「{song['genres']}」は、{how}です（ジャンル比較の集計には含めていません）。")
         if own_genres:
             if st.button("この曲が入っているジャンルを比べる", key="_genre_use_selected", type="tertiary"):
                 st.session_state["genre_choices"] = own_genres[:12]
         else:
-            st.caption("基準曲のジャンルは未登録です。")
+            tip("基準曲のジャンルは未登録です。")
 
     defaults = [genre for genre in DEFAULT_GENRES if genre in genres] or genres[:3]
     previous = st.session_state.get("genre_choices", defaults)
@@ -397,11 +398,11 @@ def render_genre_comparison(catalog: Catalog):
         points = points.loc[points["count"].gt(0)]
         with st.container(gap="small"):
             if song and song_value is None:
-                st.caption("選んだ曲には、この特徴の値が収録されていません。")
-            st.caption("点を選ぶと、その範囲の曲を探せます。点の大きさはジャンル内の曲の割合です。")
+                tip("選んだ曲には、この特徴の値が収録されていません。")
+            tip("点を選ぶと、その範囲の曲を探せます。点の大きさはジャンル内の曲の割合です。")
             render_distribution(points, domain, colors, feature, song_value)
             if missing:
-                st.caption("この特徴のデータがないジャンル：" + "、".join(missing))
+                tip("この特徴のデータがないジャンル：" + "、".join(missing))
 
     explore = render_explorer(rows, points, choices, feature)
     render_details(catalog, choices, feature, explore, song_value)
