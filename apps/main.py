@@ -1,7 +1,7 @@
 import streamlit as st
 
 st.set_page_config(
-    page_title="楽曲ムード分析",
+    page_title="おとなり",
     page_icon=":material/music_note:",
     layout="wide",
 )
@@ -11,7 +11,7 @@ from music_app.home import render_home
 
 
 def home():
-    st.title("楽曲ムード分析")
+    st.title("おとなり ～好きな曲の「となり」にある、音が近い曲を見つけるアプリ～")
     render_home(catalog_for_page(), show_title=False)
 
 
