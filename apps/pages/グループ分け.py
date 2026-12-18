@@ -10,7 +10,7 @@ from music_app.similar import find_similar, render_spotify_player, standardized_
 from music_app.selection import clear_selection, selected_track
 
 st.set_page_config(
-    page_title="グループ分け - 楽曲ムード分析",
+    page_title="グループ分け - おとなり",
     page_icon="🎵",
     layout="wide"
 )
