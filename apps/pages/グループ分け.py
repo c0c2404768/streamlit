@@ -127,10 +127,21 @@ def select_mood_map_tracks(
     tracks: pd.DataFrame,
     rank_by_distance: bool,
     reserved_mood=None,
+    reserved_track_id=None,
 ) -> pd.DataFrame:
     mood_map_groups = []
     for mood, mood_tracks in tracks.groupby("ムード（グループ）", sort=False):
-        limit = MOOD_MAP_LIMIT_PER_GROUP - int(mood == reserved_mood)
+        reserved_track_mask = (
+            mood_tracks["track_id"].astype(str).eq(str(reserved_track_id))
+            if reserved_track_id is not None
+            else pd.Series(False, index=mood_tracks.index)
+        )
+        limit = (
+            MOOD_MAP_LIMIT_PER_GROUP
+            - int(mood == reserved_mood)
+            - int(reserved_track_mask.any())
+        )
+        mood_tracks = mood_tracks.loc[~reserved_track_mask]
         if rank_by_distance:
             mood_map_groups.append(nearest_tracks(mood_tracks, limit))
         else:
@@ -160,6 +171,16 @@ def plotly_selected_track_id(event):
         if isinstance(customdata, str):
             return customdata
     return None
+
+
+def dataframe_selected_row_indices(event):
+    selection = getattr(event, "selection", None)
+    if selection is None and hasattr(event, "get"):
+        selection = event.get("selection")
+    rows = getattr(selection, "rows", None)
+    if rows is None and hasattr(selection, "get"):
+        rows = selection.get("rows", [])
+    return rows or []
 
 
 df, TRACK_COL, ARTIST_COL = get_clustered_catalog(catalog_for_page().tracks)
@@ -252,6 +273,38 @@ search_results = (
     if has_selected_song
     else filtered_df.head(DISPLAY_RESULT_LIMIT)
 )
+result_table_signature = hashlib.sha1(
+    "\0".join(search_results["track_id"].astype(str).tolist()).encode("utf-8")
+).hexdigest()[:12]
+result_table_key = f"_group_results_{result_table_signature}"
+if st.session_state.get("_group_result_table_key") != result_table_key:
+    st.session_state["_group_result_table_key"] = result_table_key
+    st.session_state["_group_table_selected_track_id"] = None
+
+table_selected_track_id = st.session_state.get("_group_table_selected_track_id")
+if table_selected_track_id is not None and not search_results["track_id"].astype(str).eq(
+    str(table_selected_track_id)
+).any():
+    table_selected_track_id = None
+    st.session_state["_group_table_selected_track_id"] = None
+table_selection_changed = (
+    table_selected_track_id
+    != st.session_state.get("_group_table_selection_applied_id")
+)
+
+
+def on_result_selection():
+    row_indices = dataframe_selected_row_indices(
+        st.session_state.get(result_table_key)
+    )
+    if row_indices:
+        row_index = row_indices[-1]
+        if isinstance(row_index, (int, np.integer)) and 0 <= row_index < len(search_results):
+            st.session_state["_group_table_selected_track_id"] = str(
+                search_results.iloc[row_index]["track_id"]
+            )
+            return
+    st.session_state["_group_table_selected_track_id"] = None
 
 st.divider()
 
@@ -263,6 +316,11 @@ map_df = select_mood_map_tracks(
     filtered_df,
     rank_by_distance=has_selected_song,
     reserved_mood=selected_song["ムード（グループ）"] if selected_song is not None else None,
+    reserved_track_id=(
+        table_selected_track_id
+        if table_selected_track_id != selected_track_id
+        else None
+    ),
 )
 hovertemplate = (
     "<b>%{customdata[1]}</b> / %{customdata[4]}<br>"
@@ -359,8 +417,37 @@ if selected_song is not None:
         name="選択中の曲",
         hovertemplate=hovertemplate,
     ))
+if table_selected_track_id is not None and table_selected_track_id != selected_track_id:
+    table_selected_song = search_results.loc[
+        search_results["track_id"].astype(str).eq(str(table_selected_track_id))
+    ].iloc[0]
+    table_selected_customdata = [[
+        str(table_selected_song["track_id"]),
+        str(table_selected_song[TRACK_COL]),
+        table_selected_song["tempo"],
+        table_selected_song["ムード（グループ）"],
+        str(table_selected_song[ARTIST_COL]),
+        table_selected_song["valence"],
+        table_selected_song["energy"],
+        table_selected_song["danceability"],
+        "◇ 一覧から選択中",
+    ]]
+    fig.add_trace(go.Scatter(
+        x=[table_selected_song["valence"]],
+        y=[table_selected_song["energy"]],
+        ids=[str(table_selected_song["track_id"])],
+        customdata=table_selected_customdata,
+        mode="markers",
+        marker={"size": 20, "symbol": "diamond", "color": "#FFFFFF", "line": {"width": 3, "color": "#111827"}},
+        name="一覧から選択中の曲",
+        hovertemplate=hovertemplate,
+    ))
 map_signature = hashlib.sha1(
-    "\0".join([selected_track_id or "", *map_df["track_id"].astype(str).tolist()]).encode("utf-8")
+    "\0".join([
+        selected_track_id or "",
+        table_selected_track_id or "",
+        *map_df["track_id"].astype(str).tolist(),
+    ]).encode("utf-8")
 ).hexdigest()[:12]
 map_widget_key = f"_group_mood_map_{map_signature}"
 map_event = st.plotly_chart(
@@ -374,11 +461,17 @@ clicked_track_id = plotly_selected_track_id(map_event)
 available_track_ids = set(map_df["track_id"].astype(str))
 if selected_song is not None:
     available_track_ids.add(str(selected_song["track_id"]))
+if table_selected_track_id is not None:
+    available_track_ids.add(str(table_selected_track_id))
 selected_map_track_id = (
     clicked_track_id if clicked_track_id in available_track_ids else None
 )
 if selected_map_track_id is not None:
     st.session_state["_group_play_track_id"] = clicked_track_id
+elif table_selected_track_id is not None:
+    st.session_state["_group_play_track_id"] = str(table_selected_track_id)
+elif table_selection_changed:
+    st.session_state["_group_play_track_id"] = selected_track_id
 else:
     previous_map_selection = st.session_state.get("_group_map_selection_state")
     if previous_map_selection is not None:
@@ -392,6 +485,7 @@ else:
             or previous_source_track_id == selected_track_id
         ):
             st.session_state["_group_play_track_id"] = None
+st.session_state["_group_table_selection_applied_id"] = table_selected_track_id
 st.session_state["_group_map_selection_state"] = (
     map_widget_key,
     selected_map_track_id,
@@ -447,7 +541,15 @@ display_df = search_results[[TRACK_COL, ARTIST_COL, "ムード（グループ）
 })
 if has_selected_song:
     display_df["特徴距離"] = search_results["distance"].round(3).to_numpy()
-st.dataframe(display_df, width="stretch", hide_index=True)
+st.caption("行を選択すると、ムードマップ上で◇表示され、試聴対象も切り替わります。")
+st.dataframe(
+    display_df,
+    width="stretch",
+    hide_index=True,
+    key=result_table_key,
+    on_select=on_result_selection,
+    selection_mode="single-row",
+)
 if has_selected_song and len(filtered_df) > DISPLAY_RESULT_LIMIT:
     tip(f"値が近い順に上位{DISPLAY_RESULT_LIMIT}曲を表示しています。")
 elif len(filtered_df) > DISPLAY_RESULT_LIMIT:
@@ -459,7 +561,10 @@ st.divider()
 # 6. 各グループ（ムード）の特徴と分析の仕組み
 # ---------------------------------------------------------
 st.subheader("各グループ（ムード）の特徴と分析の仕組み")
-st.write("このアプリでは、機械学習（KMeans法）を用いて楽曲の4つの音響特徴量（ `tempo` , `energy` , `valence` , `danceability` ）から全楽曲を3つのグループに自動分類しています。")
+st.markdown("""
+- **分類方法:** KMeans法で全楽曲を3つのグループに自動分類
+- **使用する音響特徴量:** `tempo`、`energy`、`valence`、`danceability`
+""")
 
 c1, c2, c3 = st.columns(3)
 with c1:
